@@ -11,6 +11,15 @@ Local-first, zero-server polypharmacy auditing engine built on **Relate by Neo4j
 - `Dataset/Raw/` — Source CSV/JSON datasets (expected input for Phase 1–2)
 - `data/` — Target location for the compiled embedded database (`data/polypharmacy.rl`, Phase 2)
 
+## Dataset Sources
+
+Raw source files (placed in `Dataset/Raw/` for Phase 1–2 ETL; excluded from git):
+
+- **DrugBank 5.1.10 (`drugbank_clean.csv`)** — [Kaggle: devildev89/drug-bank-5110](https://www.kaggle.com/datasets/devildev89/drug-bank-5110)
+- **Drug-Drug Interactions (`db_drug_interactions.csv`)** — [Kaggle: mghobashy/drug-drug-interactions](https://www.kaggle.com/datasets/mghobashy/drug-drug-interactions)
+- **200-DDI Dataset: Severity, Mechanisms & Alternatives (`DDI Database.json`)** — [Kaggle: shayanhusain/200-ddi-datasetseveritymechanisms-and-alternative](https://www.kaggle.com/datasets/shayanhusain/200-ddi-datasetseveritymechanisms-and-alternative)
+- **Drug-Food Interactions Dataset (`Drug to Food interactions Dataset.json`)** — [Kaggle: shayanhusain/drug-food-interactions-dataset](https://www.kaggle.com/datasets/shayanhusain/drug-food-interactions-dataset)
+
 ## Setup (Windows PowerShell)
 
 ```powershell
