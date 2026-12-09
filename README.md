@@ -61,8 +61,8 @@ Copy-Item .env.example .env
 {
   "mcpServers": {
     "polypharmacy-auditor": {
-      "command": "D:\\Tugas Kuliah\\S2\\Graf\\RelateDB\\.venv\\Scripts\\python.exe",
-      "args": ["D:\\Tugas Kuliah\\S2\\Graf\\RelateDB\\scripts\\mcp_server.py"],
+      "command": "<path-to-repo>\\.venv\\Scripts\\python.exe",
+      "args": ["<path-to-repo>\\scripts\\mcp_server.py"],
       "env": {
         "RELATE_DB_PATH": "data/polypharmacy.rl"
       }
