@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=65.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "polypharmacy-relate-auditor"
+version = "0.1.0"
+description = "Offline local-first polypharmacy and multi-hop drug interaction auditor powered by Relate by Neo4j and MCP."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "relate-db>=1.5.0",
+]
+
+[project.optional-dependencies]
+mcp = [
+    "mcp>=1.0.0",
+]
+

@@ -1,0 +1,568 @@
+"""Phase 3 Local-First Polypharmacy & Drug Repurposing MCP Server.
+
+Exposes the embedded Relate database (data/polypharmacy.rl) strictly in
+read-only mode (`read_only=True`) with parameterized Cypher tools covering:
+  - Drug & clinical alias resolution
+  - CQ1: Direct pairwise conflict audit
+  - CQ2: Cumulative toxicity convergence (2-3 hops)
+  - CQ3: Regimen bottleneck detection
+  - CQ4: Conflict-free same-class substitute discovery (Closed-World guarded)
+  - CQ5: Dietary / herbal lifestyle audit
+  - CQ6-CQ8: Target-based cross-class & polypharmacy-safe drug repurposing
+  - CQ9: Shared-enzyme pharmacokinetic collision explanation
+  - Read-only Cypher fallback with parameter binding and LIMIT enforcement
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Iterator
+
+import relate
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
+
+DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "polypharmacy.rl"
+MAX_LIMIT = 100
+READ_ONLY_HINT = ToolAnnotations(readOnlyHint=True, idempotentHint=True)
+
+_WRITE_KEYWORD_RE = re.compile(
+    r"\b(CREATE|MERGE|SET|DELETE|DETACH|REMOVE|DROP|ALTER|LOAD\s+CSV|CALL\s+\{)\b",
+    re.IGNORECASE,
+)
+_AGGREGATE_FN_RE = re.compile(r"\b(COUNT|SUM|AVG|MIN|MAX|COLLECT)\s*\(", re.IGNORECASE)
+_HAS_LIMIT_RE = re.compile(r"\bLIMIT\s+(\d+|\$[A-Za-z_]\w*)\b", re.IGNORECASE)
+
+
+def get_db_path() -> Path:
+    """Resolve the Relate database path from RELATE_DB_PATH or default location."""
+    env_path = os.environ.get("RELATE_DB_PATH")
+    if env_path:
+        p = Path(env_path)
+        return p if p.is_absolute() else (Path(__file__).resolve().parent.parent / p)
+    return DEFAULT_DB_PATH
+
+
+@contextmanager
+def open_readonly_db() -> Iterator[relate.Connection]:
+    """Open the Relate store strictly read-only."""
+    db_path = get_db_path()
+    if not db_path.exists():
+        raise FileNotFoundError(f"Relate database not found: {db_path}")
+    with relate.connect(str(db_path), read_only=True) as conn:
+        yield conn
+
+
+def normalize_text(text: str) -> str:
+    return re.sub(r"\s+", " ", text.strip().lower())
+
+
+def bound_limit(limit: int, default: int = 25) -> int:
+    if limit <= 0:
+        return default
+    return min(limit, MAX_LIMIT)
+
+
+def resolve_drug_list(conn: relate.Connection, raw_names: list[str]) -> tuple[list[dict[str, Any]], list[str]]:
+    """Resolve clinical names or aliases against (:Drug) and (:DrugAlias)-[:ALIAS_OF]->(:Drug)."""
+    cleaned = [normalize_text(x) for x in raw_names if x and x.strip()]
+    if not cleaned:
+        return [], []
+
+    direct_rows = conn.execute(
+        """
+        MATCH (d:Drug)
+        WHERE d.norm_name IN $names
+        OPTIONAL MATCH (d)-[:BELONGS_TO]->(c:TherapeuticCategory)
+        RETURN d.norm_name AS norm_name, d.name AS name, d.drugbank_id AS drugbank_id,
+               d.status AS status, d.degree AS degree,
+               collect(DISTINCT c.name) AS categories
+        LIMIT $limit
+        """,
+        {"names": cleaned, "limit": len(cleaned)},
+    ).fetchall()
+
+    resolved_map: dict[str, dict[str, Any]] = {r["norm_name"]: dict(r) for r in direct_rows}
+    remaining = [n for n in cleaned if n not in resolved_map]
+
+    alias_map: dict[str, str] = {}
+    if remaining:
+        alias_rows = conn.execute(
+            """
+            MATCH (a:DrugAlias)-[:ALIAS_OF]->(d:Drug)
+            WHERE a.norm_name IN $names
+            OPTIONAL MATCH (d)-[:BELONGS_TO]->(c:TherapeuticCategory)
+            RETURN a.norm_name AS alias, d.norm_name AS norm_name, d.name AS name,
+                   d.drugbank_id AS drugbank_id, d.status AS status, d.degree AS degree,
+                   collect(DISTINCT c.name) AS categories
+            LIMIT $limit
+            """,
+            {"names": remaining, "limit": len(remaining)},
+        ).fetchall()
+        for r in alias_rows:
+            alias = r["alias"]
+            alias_map[alias] = r["norm_name"]
+            if r["norm_name"] not in resolved_map:
+                resolved_map[r["norm_name"]] = {
+                    "norm_name": r["norm_name"],
+                    "name": r["name"],
+                    "drugbank_id": r["drugbank_id"],
+                    "status": r["status"],
+                    "degree": r["degree"],
+                    "categories": r["categories"],
+                }
+
+    resolved_items: list[dict[str, Any]] = []
+    seen_norms: set[str] = set()
+    unresolved: list[str] = []
+    for orig, norm in zip(raw_names, cleaned):
+        canon = alias_map.get(norm, norm)
+        if canon in resolved_map:
+            if canon not in seen_norms:
+                seen_norms.add(canon)
+                item = dict(resolved_map[canon])
+                item["input_name"] = orig
+                resolved_items.append(item)
+        else:
+            unresolved.append(orig)
+    return resolved_items, unresolved
+
+
+def _norm_codes(resolved: list[dict[str, Any]]) -> list[str]:
+    return [str(r["norm_name"]) for r in resolved]
+
+
+mcp = MCPServer("polypharmacy-relate-auditor")
+
+
+@mcp.tool(annotations=READ_ONLY_HINT)
+def resolve_drugs(drug_names: list[str]) -> dict[str, Any]:
+    """Resolve drug names or clinical synonyms (e.g., Aspirin) to canonical Drug nodes."""
+    with open_readonly_db() as conn:
+        resolved, unresolved = resolve_drug_list(conn, drug_names)
+        return {"resolved": resolved, "unresolved": unresolved}
+
+
+@mcp.tool(annotations=READ_ONLY_HINT)
+def check_direct_conflicts(drugs: list[str], limit: int = 50) -> dict[str, Any]:
+    """CQ1: Audit direct pairwise Drug-Drug Interactions and mechanisms for a regimen."""
+    capped = bound_limit(limit, default=50)
+    with open_readonly_db() as conn:
+        resolved, unresolved = resolve_drug_list(conn, drugs)
+        norms = _norm_codes(resolved)
+        if len(norms) < 2:
+            return {"resolved": resolved, "unresolved": unresolved, "conflicts": []}
+
+        rows = conn.execute(
+            """
+            MATCH (a:Drug)-[:PARTICIPATES_IN]->(ie:InteractionEvent)<-[:PARTICIPATES_IN]-(b:Drug)
+            WHERE a.norm_name IN $drugs AND b.norm_name IN $drugs AND a.norm_name < b.norm_name
+            MATCH (ie)-[:HAS_MECHANISM]->(m:Mechanism)
+            OPTIONAL MATCH (ie)-[:CAUSES_EFFECT]->(e:AdverseEffect)
+            RETURN a.name AS drug_a, b.name AS drug_b, ie.severity AS severity,
+                   ie.is_generic_only AS is_generic_only,
+                   collect(DISTINCT m.type) AS mechanisms,
+                   collect(DISTINCT e.name) AS adverse_effects,
+                   ie.description AS description
+            ORDER BY drug_a, drug_b
+            LIMIT $limit
+            """,
+            {"drugs": norms, "limit": capped},
+        ).fetchall()
+        return {
+            "resolved": resolved,
+            "unresolved": unresolved,
+            "conflict_count": len(rows),
+            "conflicts": [dict(r) for r in rows],
+        }
+
+
+@mcp.tool(annotations=READ_ONLY_HINT)
+def find_toxicity_convergence(drugs: list[str], min_pairs: int = 2, limit: int = 25) -> dict[str, Any]:
+    """CQ2: Find AdverseEffect nodes triggered by >= min_pairs overlapping drug pairs."""
+    capped = bound_limit(limit, default=25)
+    min_p = max(1, min_pairs)
+    with open_readonly_db() as conn:
+        resolved, unresolved = resolve_drug_list(conn, drugs)
+        norms = _norm_codes(resolved)
+        if len(norms) < 2:
+            return {"resolved": resolved, "unresolved": unresolved, "convergences": []}
+
+        rows = conn.execute(
+            """
+            MATCH (a:Drug)-[:PARTICIPATES_IN]->(ie:InteractionEvent)<-[:PARTICIPATES_IN]-(b:Drug)
+            WHERE a.norm_name IN $drugs AND b.norm_name IN $drugs AND a.norm_name < b.norm_name
+            MATCH (ie)-[:CAUSES_EFFECT]->(e:AdverseEffect)
+            MATCH (ie)-[:HAS_MECHANISM]->(m:Mechanism)
+            WITH e.name AS adverse_effect,
+                 collect(DISTINCT a.name + ' + ' + b.name) AS pairs,
+                 collect(DISTINCT m.type) AS mechanisms
+            WHERE size(pairs) >= $min_pairs
+            RETURN adverse_effect, size(pairs) AS pair_count, pairs, mechanisms
+            ORDER BY pair_count DESC, adverse_effect
+            LIMIT $limit
+            """,
+            {"drugs": norms, "min_pairs": min_p, "limit": capped},
+        ).fetchall()
+        return {
+            "resolved": resolved,
+            "unresolved": unresolved,
+            "convergences": [dict(r) for r in rows],
+        }
+
+
+@mcp.tool(annotations=READ_ONLY_HINT)
+def detect_regimen_bottleneck(drugs: list[str], limit: int = 10) -> dict[str, Any]:
+    """CQ3: Rank drugs in a regimen by intra-regimen conflict degree to find the top bottleneck."""
+    capped = bound_limit(limit, default=10)
+    with open_readonly_db() as conn:
+        resolved, unresolved = resolve_drug_list(conn, drugs)
+        norms = _norm_codes(resolved)
+        if len(norms) < 2:
+            return {"resolved": resolved, "unresolved": unresolved, "ranking": []}
+
+        rows = conn.execute(
+            """
+            MATCH (a:Drug)-[:PARTICIPATES_IN]->(ie:InteractionEvent)<-[:PARTICIPATES_IN]-(b:Drug)
+            WHERE a.norm_name IN $drugs AND b.norm_name IN $drugs AND a.norm_name <> b.norm_name
+            RETURN a.name AS drug, a.norm_name AS norm_name,
+                   count(DISTINCT b) AS regimen_conflicts,
+                   a.degree AS global_degree
+            ORDER BY regimen_conflicts DESC, global_degree DESC
+            LIMIT $limit
+            """,
+            {"drugs": norms, "limit": capped},
+        ).fetchall()
+        return {
+            "resolved": resolved,
+            "unresolved": unresolved,
+            "top_bottleneck": dict(rows[0]) if rows else None,
+            "ranking": [dict(r) for r in rows],
+        }
+
+
+@mcp.tool(annotations=READ_ONLY_HINT)
+def find_conflict_free_alternatives(
+    target_drug: str,
+    remaining_drugs: list[str],
+    min_global_degree: int = 10,
+    include_lowest_conflict_fallback: bool = True,
+    limit: int = 10,
+) -> dict[str, Any]:
+    """CQ4: Find same-TherapeuticCategory approved substitutes (Closed-World guarded)."""
+    capped = bound_limit(limit, default=10)
+    min_deg = max(1, min_global_degree)
+    with open_readonly_db() as conn:
+        target_res, target_unres = resolve_drug_list(conn, [target_drug])
+        others_res, others_unres = resolve_drug_list(conn, remaining_drugs)
+        if not target_res:
+            return {
+                "target_resolved": None,
+                "unresolved": target_unres + others_unres,
+                "zero_conflict_substitutes": [],
+                "lowest_conflict_fallback": [],
+            }
+
+        target_norm = str(target_res[0]["norm_name"])
+        other_norms = [str(r["norm_name"]) for r in others_res if r["norm_name"] != target_norm]
+
+        zero_rows = conn.execute(
+            """
+            MATCH (target:Drug {norm_name: $target})-[:BELONGS_TO]->(cat:TherapeuticCategory)<-[:BELONGS_TO]-(cand:Drug)
+            WHERE cand.norm_name <> $target
+              AND cand.status = $status
+              AND cand.degree >= $min_deg
+              AND NOT EXISTS {
+                  MATCH (cand)-[:PARTICIPATES_IN]->(:InteractionEvent)<-[:PARTICIPATES_IN]-(o:Drug)
+                  WHERE o.norm_name IN $others
+              }
+            RETURN cand.name AS substitute, cand.norm_name AS norm_name,
+                   collect(DISTINCT cat.name) AS shared_categories,
+                   cand.degree AS global_degree
+            ORDER BY global_degree DESC, substitute
+            LIMIT $limit
+            """,
+            {
+                "target": target_norm,
+                "status": "approved",
+                "min_deg": min_deg,
+                "others": other_norms,
+                "limit": capped,
+            },
+        ).fetchall()
+
+        fallback_rows: list[dict[str, Any]] = []
+        if not zero_rows and include_lowest_conflict_fallback and other_norms:
+            fb = conn.execute(
+                """
+                MATCH (target:Drug {norm_name: $target})-[:BELONGS_TO]->(cat:TherapeuticCategory)<-[:BELONGS_TO]-(cand:Drug)
+                WHERE cand.norm_name <> $target
+                  AND cand.status = $status
+                  AND cand.degree >= $min_deg
+                OPTIONAL MATCH (cand)-[:PARTICIPATES_IN]->(:InteractionEvent)<-[:PARTICIPATES_IN]-(o:Drug)
+                WHERE o.norm_name IN $others
+                WITH cand, collect(DISTINCT cat.name) AS shared_categories,
+                     collect(DISTINCT o.name) AS conflicting_drugs
+                RETURN cand.name AS substitute, cand.norm_name AS norm_name,
+                       shared_categories, size(conflicting_drugs) AS conflict_count,
+                       conflicting_drugs, cand.degree AS global_degree
+                ORDER BY conflict_count ASC, global_degree DESC, substitute
+                LIMIT $limit
+                """,
+                {
+                    "target": target_norm,
+                    "status": "approved",
+                    "min_deg": min_deg,
+                    "others": other_norms,
+                    "limit": capped,
+                },
+            ).fetchall()
+            fallback_rows = [dict(r) for r in fb]
+
+        return {
+            "target_resolved": target_res[0],
+            "remaining_resolved": others_res,
+            "unresolved": target_unres + others_unres,
+            "closed_world_guard": {"required_status": "approved", "min_global_degree": min_deg},
+            "zero_conflict_substitutes": [dict(r) for r in zero_rows],
+            "lowest_conflict_fallback": fallback_rows,
+        }
+
+
+@mcp.tool(annotations=READ_ONLY_HINT)
+def audit_dietary_conflicts(
+    drugs: list[str],
+    foods_or_supplements: list[str] | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    """CQ5: Flag FoodOrSupplement conflicts across the medication regimen."""
+    capped = bound_limit(limit, default=50)
+    with open_readonly_db() as conn:
+        resolved, unresolved = resolve_drug_list(conn, drugs)
+        norms = _norm_codes(resolved)
+        if not norms:
+            return {"resolved": resolved, "unresolved": unresolved, "dietary_flags": []}
+
+        if foods_or_supplements:
+            food_filters = [normalize_text(f) for f in foods_or_supplements if f and f.strip()]
+            rows = conn.execute(
+                """
+                MATCH (d:Drug)-[rel:INTERACTS_WITH_FOOD]->(f:FoodOrSupplement)
+                WHERE d.norm_name IN $drugs AND toLower(f.name) IN $foods
+                RETURN d.name AS drug, f.name AS food_or_supplement, rel.description AS description
+                ORDER BY d.name, f.name
+                LIMIT $limit
+                """,
+                {"drugs": norms, "foods": food_filters, "limit": capped},
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                MATCH (d:Drug)-[rel:INTERACTS_WITH_FOOD]->(f:FoodOrSupplement)
+                WHERE d.norm_name IN $drugs
+                RETURN d.name AS drug, f.name AS food_or_supplement, rel.description AS description
+                ORDER BY d.name, f.name
+                LIMIT $limit
+                """,
+                {"drugs": norms, "limit": capped},
+            ).fetchall()
+
+        return {
+            "resolved": resolved,
+            "unresolved": unresolved,
+            "flag_count": len(rows),
+            "dietary_flags": [dict(r) for r in rows],
+        }
+
+
+@mcp.tool(annotations=READ_ONLY_HINT)
+def find_shared_target_repurposing(
+    disease_query: str | None = None,
+    target_drug: str | None = None,
+    safe_for_regimen: list[str] | None = None,
+    min_global_degree: int = 10,
+    limit: int = 10,
+) -> dict[str, Any]:
+    """CQ6-CQ8: Target-based cross-class discovery and polypharmacy-safe repurposing."""
+    capped = bound_limit(limit, default=10)
+    min_deg = max(1, min_global_degree)
+
+    with open_readonly_db() as conn:
+        if disease_query and disease_query.strip():
+            dis_q = normalize_text(disease_query)
+            reg_norms: list[str] = []
+            reg_unresolved: list[str] = []
+            if safe_for_regimen:
+                reg_res, reg_unresolved = resolve_drug_list(conn, safe_for_regimen)
+                reg_norms = _norm_codes(reg_res)
+
+            if reg_norms:
+                rows = conn.execute(
+                    """
+                    MATCH (known:Drug)-[:INDICATED_FOR]->(dis:Disease)
+                    WHERE dis.norm_name CONTAINS $disease
+                    MATCH (known)-[:TARGETS]->(t:Target)<-[:TARGETS]-(cand:Drug)
+                    WHERE cand.status = $status
+                      AND cand.degree >= $min_deg
+                      AND NOT (cand)-[:INDICATED_FOR]->(dis)
+                      AND NOT EXISTS {
+                          MATCH (cand)-[:PARTICIPATES_IN]->(:InteractionEvent)<-[:PARTICIPATES_IN]-(reg:Drug)
+                          WHERE reg.norm_name IN $regimen
+                      }
+                    RETURN cand.name AS candidate, cand.degree AS global_degree,
+                           count(DISTINCT t) AS shared_targets,
+                           collect(DISTINCT dis.name) AS matched_diseases,
+                           collect(DISTINCT known.name) AS bridge_drugs,
+                           collect(DISTINCT t.bioentity_id) AS target_ids
+                    ORDER BY shared_targets DESC, global_degree DESC
+                    LIMIT $limit
+                    """,
+                    {
+                        "disease": dis_q,
+                        "status": "approved",
+                        "min_deg": min_deg,
+                        "regimen": reg_norms,
+                        "limit": capped,
+                    },
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    MATCH (known:Drug)-[:INDICATED_FOR]->(dis:Disease)
+                    WHERE dis.norm_name CONTAINS $disease
+                    MATCH (known)-[:TARGETS]->(t:Target)<-[:TARGETS]-(cand:Drug)
+                    WHERE cand.status = $status
+                      AND cand.degree >= $min_deg
+                      AND NOT (cand)-[:INDICATED_FOR]->(dis)
+                    RETURN cand.name AS candidate, cand.degree AS global_degree,
+                           count(DISTINCT t) AS shared_targets,
+                           collect(DISTINCT dis.name) AS matched_diseases,
+                           collect(DISTINCT known.name) AS bridge_drugs,
+                           collect(DISTINCT t.bioentity_id) AS target_ids
+                    ORDER BY shared_targets DESC, global_degree DESC
+                    LIMIT $limit
+                    """,
+                    {
+                        "disease": dis_q,
+                        "status": "approved",
+                        "min_deg": min_deg,
+                        "limit": capped,
+                    },
+                ).fetchall()
+
+            return {
+                "mode": "polypharmacy_safe_repurposing" if reg_norms else "guilt_by_target_repurposing",
+                "disease_query": disease_query,
+                "regimen_unresolved": reg_unresolved,
+                "candidates": [dict(r) for r in rows],
+            }
+
+        if target_drug and target_drug.strip():
+            t_res, t_unres = resolve_drug_list(conn, [target_drug])
+            if not t_res:
+                return {"mode": "cross_class_shared_targets", "unresolved": t_unres, "matches": []}
+            tnorm = str(t_res[0]["norm_name"])
+            rows = conn.execute(
+                """
+                MATCH (d1:Drug {norm_name: $drug})-[:TARGETS]->(t:Target)<-[:TARGETS]-(d2:Drug)
+                WHERE d2.norm_name <> $drug
+                  AND d2.status = $status
+                  AND NOT EXISTS {
+                      MATCH (d1)-[:BELONGS_TO]->(:TherapeuticCategory)<-[:BELONGS_TO]-(d2)
+                  }
+                RETURN d2.name AS peer_drug, d2.degree AS global_degree,
+                       count(DISTINCT t) AS shared_targets,
+                       collect(DISTINCT t.bioentity_id) AS target_ids
+                ORDER BY shared_targets DESC, global_degree DESC
+                LIMIT $limit
+                """,
+                {"drug": tnorm, "status": "approved", "limit": capped},
+            ).fetchall()
+            return {
+                "mode": "cross_class_shared_targets",
+                "target_drug": t_res[0],
+                "matches": [dict(r) for r in rows],
+            }
+
+        return {"error": "Provide either disease_query or target_drug."}
+
+
+@mcp.tool(annotations=READ_ONLY_HINT)
+def explain_enzyme_collisions(drugs: list[str], limit: int = 25) -> dict[str, Any]:
+    """CQ9: Identify shared metabolic Enzymes (BE*) across interacting pairs in a regimen."""
+    capped = bound_limit(limit, default=25)
+    with open_readonly_db() as conn:
+        resolved, unresolved = resolve_drug_list(conn, drugs)
+        norms = _norm_codes(resolved)
+        if len(norms) < 2:
+            return {"resolved": resolved, "unresolved": unresolved, "collisions": []}
+
+        rows = conn.execute(
+            """
+            MATCH (a:Drug)-[:METABOLIZED_BY]->(enz:Enzyme)<-[:METABOLIZED_BY]-(b:Drug)
+            WHERE a.norm_name IN $drugs AND b.norm_name IN $drugs AND a.norm_name < b.norm_name
+              AND EXISTS {
+                  MATCH (a)-[:PARTICIPATES_IN]->(:InteractionEvent)<-[:PARTICIPATES_IN]-(b)
+              }
+            RETURN a.name AS drug_a, b.name AS drug_b,
+                   count(DISTINCT enz) AS shared_enzymes,
+                   collect(DISTINCT enz.bioentity_id) AS enzyme_ids
+            ORDER BY shared_enzymes DESC, drug_a, drug_b
+            LIMIT $limit
+            """,
+            {"drugs": norms, "limit": capped},
+        ).fetchall()
+        return {
+            "resolved": resolved,
+            "unresolved": unresolved,
+            "collisions": [dict(r) for r in rows],
+        }
+
+
+@mcp.tool(annotations=READ_ONLY_HINT)
+def run_readonly_cypher(
+    cypher: str,
+    params: dict[str, Any] | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    """Fallback read-only Cypher query when specialized CQ tools do not cover the question.
+
+    Schema:
+      Nodes: Drug(norm_name,name,drugbank_id,status,degree), DrugAlias(norm_name),
+             InteractionEvent(pair_key,description,severity,is_generic_only),
+             AdverseEffect(name), Mechanism(type), TherapeuticCategory(name),
+             FoodOrSupplement(name), Target(bioentity_id), Enzyme(bioentity_id), Disease(norm_name,name)
+      Rels:  (Drug)-[:PARTICIPATES_IN]->(InteractionEvent),
+             (InteractionEvent)-[:CAUSES_EFFECT]->(AdverseEffect),
+             (InteractionEvent)-[:HAS_MECHANISM]->(Mechanism),
+             (Drug)-[:BELONGS_TO]->(TherapeuticCategory),
+             (Drug)-[:INTERACTS_WITH_FOOD {description}]->(FoodOrSupplement),
+             (Drug)-[:TARGETS]->(Target), (Drug)-[:METABOLIZED_BY]->(Enzyme),
+             (Drug)-[:INDICATED_FOR]->(Disease), (DrugAlias)-[:ALIAS_OF]->(Drug)
+    """
+    query = cypher.strip()
+    if not query:
+        raise ToolError("Cypher query cannot be empty.")
+    if _WRITE_KEYWORD_RE.search(query):
+        raise ToolError("Write/mutation clauses are forbidden on this read-only server.")
+
+    capped = bound_limit(limit, default=50)
+    bound_params = dict(params or {})
+
+    # Enforce LIMIT on non-aggregate queries if omitted
+    is_aggregate = bool(_AGGREGATE_FN_RE.search(query))
+    if not is_aggregate and not _HAS_LIMIT_RE.search(query):
+        query = f"{query.rstrip(';')} LIMIT $__mcp_limit"
+        bound_params["__mcp_limit"] = capped
+
+    with open_readonly_db() as conn:
+        rows = conn.execute(query, bound_params).fetchall()
+        return {"row_count": len(rows), "rows": [dict(r) for r in rows[:capped]]}
+
+
+if __name__ == "__main__":
+    mcp.run(transport="stdio")
