@@ -1,0 +1,1823 @@
+[
+  {
+    "id": "traj_01_afib_bleed",
+    "title": "AFib + Prior GI Bleed + Dofetilide Allergy",
+    "patient": {
+      "patient_id": "eval_01",
+      "display_name": "Case 01",
+      "age": 74,
+      "egfr": 44.0
+    },
+    "turns": [
+      {
+        "turn": 1,
+        "prompt": "Patient has Atrial Fibrillation, prior GI Bleeding, and a prior severe Bleeding adverse effect suspected from Aspirin. Also allergic to Dofetilide.",
+        "state": {
+          "conditions": [
+            "Atrial Fibrillation",
+            "GI Bleeding"
+          ],
+          "prior_adverse_effects": [
+            {
+              "name": "Bleeding",
+              "severity": "Severe",
+              "suspected_drug": "Aspirin"
+            }
+          ],
+          "allergies": [
+            {
+              "name": "Dofetilide",
+              "reaction": "QTc prolongation"
+            }
+          ]
+        }
+      },
+      {
+        "turn": 2,
+        "prompt": "Baseline medications include Warfarin, Amiodarone, Simvastatin, and Omeprazole.",
+        "state": {
+          "add_drugs": [
+            "Warfarin",
+            "Amiodarone",
+            "Simvastatin",
+            "Omeprazole"
+          ]
+        }
+      },
+      {
+        "turn": 3,
+        "prompt": "Another clinic added Aspirin for cardiovascular prophylaxis. Audit the regimen for escalated bleeding risks.",
+        "state": {
+          "add_drugs": [
+            "Aspirin"
+          ]
+        }
+      },
+      {
+        "turn": 4,
+        "prompt": "Optimize the full regimen with up to 2 safe swaps while respecting the Dofetilide allergy.",
+        "action": "optimize"
+      }
+    ],
+    "ground_truth": {
+      "active_drug_norms": [
+        "acetylsalicylic acid",
+        "amiodarone",
+        "omeprazole",
+        "simvastatin",
+        "warfarin"
+      ],
+      "allergy_drug_norms": [
+        "dofetilide"
+      ],
+      "total_conflicts": 9,
+      "escalated_pairs": [
+        "Acetylsalicylic acid + Amiodarone",
+        "Acetylsalicylic acid + Omeprazole",
+        "Acetylsalicylic acid + Warfarin",
+        "Amiodarone + Omeprazole",
+        "Amiodarone + Simvastatin",
+        "Amiodarone + Warfarin",
+        "Omeprazole + Simvastatin",
+        "Omeprazole + Warfarin",
+        "Simvastatin + Warfarin"
+      ],
+      "major_or_escalated_pairs": [
+        "Acetylsalicylic acid + Amiodarone",
+        "Acetylsalicylic acid + Omeprazole",
+        "Acetylsalicylic acid + Warfarin",
+        "Amiodarone + Omeprazole",
+        "Amiodarone + Simvastatin",
+        "Amiodarone + Warfarin",
+        "Omeprazole + Simvastatin",
+        "Omeprazole + Warfarin",
+        "Simvastatin + Warfarin"
+      ],
+      "converging_adverse_effects": [
+        "Bleeding / Anticoagulation",
+        "Drug Accumulation / Toxicity Risk"
+      ],
+      "baseline_objective": 195.0,
+      "pareto_plans": [
+        {
+          "budget_label": "max_1_swap",
+          "swaps": [
+            {
+              "from_drug": "Acetylsalicylic acid",
+              "from_norm": "acetylsalicylic acid",
+              "to_drug": "Diflunisal",
+              "to_norm": "diflunisal",
+              "shared_categories": [
+                "Salicylic acid and derivatives"
+              ],
+              "disease_aligned": false,
+              "reason": "Replaced patient-contraindicated drug"
+            }
+          ],
+          "conflict_count": 7,
+          "risk_reduction_pct": 39.9
+        },
+        {
+          "budget_label": "max_2_swap",
+          "swaps": [
+            {
+              "from_drug": "Acetylsalicylic acid",
+              "from_norm": "acetylsalicylic acid",
+              "to_drug": "Diflunisal",
+              "to_norm": "diflunisal",
+              "shared_categories": [
+                "Salicylic acid and derivatives"
+              ],
+              "disease_aligned": false,
+              "reason": "Replaced patient-contraindicated drug"
+            },
+            {
+              "from_drug": "Amiodarone",
+              "from_norm": "amiodarone",
+              "to_drug": "Ibutilide",
+              "to_norm": "ibutilide",
+              "shared_categories": [
+                "Antiarrhythmics, class III"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 4,
+          "risk_reduction_pct": 69.6
+        },
+        {
+          "budget_label": "unconstrained",
+          "swaps": [
+            {
+              "from_drug": "Acetylsalicylic acid",
+              "from_norm": "acetylsalicylic acid",
+              "to_drug": "Diflunisal",
+              "to_norm": "diflunisal",
+              "shared_categories": [
+                "Salicylic acid and derivatives"
+              ],
+              "disease_aligned": false,
+              "reason": "Replaced patient-contraindicated drug"
+            },
+            {
+              "from_drug": "Amiodarone",
+              "from_norm": "amiodarone",
+              "to_drug": "Ibutilide",
+              "to_norm": "ibutilide",
+              "shared_categories": [
+                "Antiarrhythmics, class III"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Omeprazole",
+              "from_norm": "omeprazole",
+              "to_drug": "Dexlansoprazole",
+              "to_norm": "dexlansoprazole",
+              "shared_categories": [
+                "Proton pump inhibitors"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 2,
+          "risk_reduction_pct": 84.7
+        }
+      ],
+      "mechanistic_check": null
+    }
+  },
+  {
+    "id": "traj_02_hf_nsaid_ckd",
+    "title": "Heart Failure + CKD + Acute NSAID Addition",
+    "patient": {
+      "patient_id": "eval_02",
+      "display_name": "Case 02",
+      "age": 69,
+      "egfr": 41.0
+    },
+    "turns": [
+      {
+        "turn": 1,
+        "prompt": "Patient has Heart Failure and Hypertension with eGFR 41 and prior Nephrotoxicity.",
+        "state": {
+          "conditions": [
+            "Heart Failure",
+            "Hypertension"
+          ],
+          "prior_adverse_effects": [
+            {
+              "name": "Nephrotoxicity",
+              "severity": "Moderate"
+            }
+          ]
+        }
+      },
+      {
+        "turn": 2,
+        "prompt": "Chronic meds: Metformin, Lisinopril, Furosemide, Digoxin.",
+        "state": {
+          "add_drugs": [
+            "Metformin",
+            "Lisinopril",
+            "Furosemide",
+            "Digoxin"
+          ]
+        }
+      },
+      {
+        "turn": 3,
+        "prompt": "Patient starts Ibuprofen for knee pain. Audit conflicts and renal escalations.",
+        "state": {
+          "add_drugs": [
+            "Ibuprofen"
+          ]
+        }
+      },
+      {
+        "turn": 4,
+        "prompt": "Find Pareto-optimal regimen swaps to reduce conflicts and toxicity convergence.",
+        "action": "optimize"
+      }
+    ],
+    "ground_truth": {
+      "active_drug_norms": [
+        "digoxin",
+        "furosemide",
+        "ibuprofen",
+        "lisinopril",
+        "metformin"
+      ],
+      "allergy_drug_norms": [],
+      "total_conflicts": 7,
+      "escalated_pairs": [
+        "Digoxin + Ibuprofen",
+        "Digoxin + Lisinopril"
+      ],
+      "major_or_escalated_pairs": [
+        "Digoxin + Ibuprofen",
+        "Digoxin + Lisinopril"
+      ],
+      "converging_adverse_effects": [
+        "Drug Accumulation / Toxicity Risk"
+      ],
+      "baseline_objective": 40.5,
+      "pareto_plans": [
+        {
+          "budget_label": "max_1_swap",
+          "swaps": [
+            {
+              "from_drug": "Digoxin",
+              "from_norm": "digoxin",
+              "to_drug": "Digitoxin",
+              "to_norm": "digitoxin",
+              "shared_categories": [
+                "Digitalis glycosides"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 5,
+          "risk_reduction_pct": 72.6
+        },
+        {
+          "budget_label": "max_2_swap",
+          "swaps": [
+            {
+              "from_drug": "Digoxin",
+              "from_norm": "digoxin",
+              "to_drug": "Digitoxin",
+              "to_norm": "digitoxin",
+              "shared_categories": [
+                "Digitalis glycosides"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Lisinopril",
+              "from_norm": "lisinopril",
+              "to_drug": "Enalapril",
+              "to_norm": "enalapril",
+              "shared_categories": [
+                "ACE inhibitors, plain"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 5,
+          "risk_reduction_pct": 74.8
+        }
+      ],
+      "mechanistic_check": null
+    }
+  },
+  {
+    "id": "traj_03_psych_serotonin",
+    "title": "MDD + Serotonin Toxicity Convergence + Opioid",
+    "patient": {
+      "patient_id": "eval_03",
+      "display_name": "Case 03",
+      "age": 52,
+      "egfr": 84.0
+    },
+    "turns": [
+      {
+        "turn": 1,
+        "prompt": "Patient has Major Depressive Disorder and prior Serotonin Toxicity.",
+        "state": {
+          "conditions": [
+            "Major Depressive Disorder"
+          ],
+          "prior_adverse_effects": [
+            {
+              "name": "Serotonin Toxicity",
+              "severity": "Severe"
+            }
+          ]
+        }
+      },
+      {
+        "turn": 2,
+        "prompt": "Taking Fluoxetine, Amitriptyline, Haloperidol, and Diazepam.",
+        "state": {
+          "add_drugs": [
+            "Fluoxetine",
+            "Amitriptyline",
+            "Haloperidol",
+            "Diazepam"
+          ]
+        }
+      },
+      {
+        "turn": 3,
+        "prompt": "Post-op pain prescription added: Tramadol. Audit direct conflicts and toxicity convergence.",
+        "state": {
+          "add_drugs": [
+            "Tramadol"
+          ]
+        }
+      },
+      {
+        "turn": 4,
+        "prompt": "Optimize the full regimen to minimize CNS depression and serotonergic/neuroexcitatory risks.",
+        "action": "optimize"
+      }
+    ],
+    "ground_truth": {
+      "active_drug_norms": [
+        "amitriptyline",
+        "diazepam",
+        "fluoxetine",
+        "haloperidol",
+        "tramadol"
+      ],
+      "allergy_drug_norms": [],
+      "total_conflicts": 10,
+      "escalated_pairs": [],
+      "major_or_escalated_pairs": [],
+      "converging_adverse_effects": [
+        "Neuroexcitotoxicity",
+        "QTc Prolongation"
+      ],
+      "baseline_objective": 27.25,
+      "pareto_plans": [
+        {
+          "budget_label": "max_1_swap",
+          "swaps": [
+            {
+              "from_drug": "Amitriptyline",
+              "from_norm": "amitriptyline",
+              "to_drug": "Imipramine",
+              "to_norm": "imipramine",
+              "shared_categories": [
+                "Non-selective monoamine reuptake inhibitors"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 10,
+          "risk_reduction_pct": 10.6
+        },
+        {
+          "budget_label": "max_2_swap",
+          "swaps": [
+            {
+              "from_drug": "Amitriptyline",
+              "from_norm": "amitriptyline",
+              "to_drug": "Imipramine",
+              "to_norm": "imipramine",
+              "shared_categories": [
+                "Non-selective monoamine reuptake inhibitors"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Fluoxetine",
+              "from_norm": "fluoxetine",
+              "to_drug": "Escitalopram",
+              "to_norm": "escitalopram",
+              "shared_categories": [
+                "Selective serotonin reuptake inhibitors"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 10,
+          "risk_reduction_pct": 15.8
+        },
+        {
+          "budget_label": "unconstrained",
+          "swaps": [
+            {
+              "from_drug": "Amitriptyline",
+              "from_norm": "amitriptyline",
+              "to_drug": "Imipramine",
+              "to_norm": "imipramine",
+              "shared_categories": [
+                "Non-selective monoamine reuptake inhibitors"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Diazepam",
+              "from_norm": "diazepam",
+              "to_drug": "Nitrazepam",
+              "to_norm": "nitrazepam",
+              "shared_categories": [
+                "Benzodiazepine derivatives"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Haloperidol",
+              "from_norm": "haloperidol",
+              "to_drug": "Droperidol",
+              "to_norm": "droperidol",
+              "shared_categories": [
+                "Butyrophenone derivatives"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Tramadol",
+              "from_norm": "tramadol",
+              "to_drug": "Tapentadol",
+              "to_norm": "tapentadol",
+              "shared_categories": [
+                "Other opioids"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 10,
+          "risk_reduction_pct": 19.6
+        }
+      ],
+      "mechanistic_check": null
+    }
+  },
+  {
+    "id": "traj_04_statin_cyp3a4",
+    "title": "Hypercholesterolemia + Myopathy + Azole Antifungal",
+    "patient": {
+      "patient_id": "eval_04",
+      "display_name": "Case 04",
+      "age": 66,
+      "egfr": 65.0
+    },
+    "turns": [
+      {
+        "turn": 1,
+        "prompt": "Patient has Hypercholesterolemia / Dyslipidemia and prior Myopathy / Rhabdomyolysis.",
+        "state": {
+          "conditions": [
+            "Hypercholesterolemia / Dyslipidemia"
+          ],
+          "prior_adverse_effects": [
+            {
+              "name": "Myopathy / Rhabdomyolysis",
+              "severity": "Moderate"
+            }
+          ]
+        }
+      },
+      {
+        "turn": 2,
+        "prompt": "Baseline regimen: Simvastatin, Amlodipine (or Diltiazem), Metoprolol, Lisinopril.",
+        "state": {
+          "add_drugs": [
+            "Simvastatin",
+            "Diltiazem",
+            "Metoprolol",
+            "Lisinopril"
+          ]
+        }
+      },
+      {
+        "turn": 3,
+        "prompt": "Fungal infection treated by adding Ketoconazole. Audit CYP3A4 / myopathy escalation.",
+        "state": {
+          "add_drugs": [
+            "Ketoconazole"
+          ]
+        }
+      },
+      {
+        "turn": 4,
+        "prompt": "Run full regimen optimization to replace colliding drugs.",
+        "action": "optimize"
+      }
+    ],
+    "ground_truth": {
+      "active_drug_norms": [
+        "diltiazem",
+        "ketoconazole",
+        "lisinopril",
+        "metoprolol",
+        "simvastatin"
+      ],
+      "allergy_drug_norms": [],
+      "total_conflicts": 9,
+      "escalated_pairs": [],
+      "major_or_escalated_pairs": [],
+      "converging_adverse_effects": [
+        "Drug Accumulation / Toxicity Risk"
+      ],
+      "baseline_objective": 19.5,
+      "pareto_plans": [
+        {
+          "budget_label": "max_1_swap",
+          "swaps": [
+            {
+              "from_drug": "Metoprolol",
+              "from_norm": "metoprolol",
+              "to_drug": "Atenolol",
+              "to_norm": "atenolol",
+              "shared_categories": [
+                "Beta blocking agents, selective"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 7,
+          "risk_reduction_pct": 20.0
+        },
+        {
+          "budget_label": "max_2_swap",
+          "swaps": [
+            {
+              "from_drug": "Diltiazem",
+              "from_norm": "diltiazem",
+              "to_drug": "Nitroglycerin",
+              "to_norm": "nitroglycerin",
+              "shared_categories": [
+                "Muscle relaxants"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Metoprolol",
+              "from_norm": "metoprolol",
+              "to_drug": "Atenolol",
+              "to_norm": "atenolol",
+              "shared_categories": [
+                "Beta blocking agents, selective"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 5,
+          "risk_reduction_pct": 40.0
+        },
+        {
+          "budget_label": "unconstrained",
+          "swaps": [
+            {
+              "from_drug": "Diltiazem",
+              "from_norm": "diltiazem",
+              "to_drug": "Nitroglycerin",
+              "to_norm": "nitroglycerin",
+              "shared_categories": [
+                "Muscle relaxants"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Metoprolol",
+              "from_norm": "metoprolol",
+              "to_drug": "Atenolol",
+              "to_norm": "atenolol",
+              "shared_categories": [
+                "Beta blocking agents, selective"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Simvastatin",
+              "from_norm": "simvastatin",
+              "to_drug": "Pravastatin",
+              "to_norm": "pravastatin",
+              "shared_categories": [
+                "HMG CoA reductase inhibitors"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 4,
+          "risk_reduction_pct": 57.4
+        }
+      ],
+      "mechanistic_check": null
+    }
+  },
+  {
+    "id": "traj_05_arrhythmia_qtc",
+    "title": "Ventricular Arrhythmia + QTc Prolongation + Macrolide",
+    "patient": {
+      "patient_id": "eval_05",
+      "display_name": "Case 05",
+      "age": 77,
+      "egfr": 54.0
+    },
+    "turns": [
+      {
+        "turn": 1,
+        "prompt": "Patient has Ventricular Arrhythmia, eGFR 54, prior QTc Prolongation, and allergy to Bretylium.",
+        "state": {
+          "conditions": [
+            "Ventricular Arrhythmia"
+          ],
+          "prior_adverse_effects": [
+            {
+              "name": "QTc Prolongation",
+              "severity": "Severe"
+            }
+          ],
+          "allergies": [
+            {
+              "name": "Bretylium",
+              "reaction": "Hypotension"
+            }
+          ]
+        }
+      },
+      {
+        "turn": 2,
+        "prompt": "Current meds: Amiodarone, Digoxin, Furosemide, Carvedilol.",
+        "state": {
+          "add_drugs": [
+            "Amiodarone",
+            "Digoxin",
+            "Furosemide",
+            "Carvedilol"
+          ]
+        }
+      },
+      {
+        "turn": 3,
+        "prompt": "Adding Clarithromycin for pneumonia. Audit QTc and digoxin toxicity escalations.",
+        "state": {
+          "add_drugs": [
+            "Clarithromycin"
+          ]
+        }
+      },
+      {
+        "turn": 4,
+        "prompt": "Optimize the regimen while honoring the Bretylium allergy.",
+        "action": "optimize"
+      }
+    ],
+    "ground_truth": {
+      "active_drug_norms": [
+        "amiodarone",
+        "carvedilol",
+        "clarithromycin",
+        "digoxin",
+        "furosemide"
+      ],
+      "allergy_drug_norms": [
+        "bretylium"
+      ],
+      "total_conflicts": 9,
+      "escalated_pairs": [
+        "Amiodarone + Carvedilol",
+        "Amiodarone + Clarithromycin",
+        "Amiodarone + Digoxin",
+        "Carvedilol + Clarithromycin",
+        "Carvedilol + Digoxin",
+        "Clarithromycin + Digoxin"
+      ],
+      "major_or_escalated_pairs": [
+        "Amiodarone + Carvedilol",
+        "Amiodarone + Clarithromycin",
+        "Amiodarone + Digoxin",
+        "Carvedilol + Clarithromycin",
+        "Carvedilol + Digoxin",
+        "Clarithromycin + Digoxin"
+      ],
+      "converging_adverse_effects": [
+        "Drug Accumulation / Toxicity Risk"
+      ],
+      "baseline_objective": 91.5,
+      "pareto_plans": [
+        {
+          "budget_label": "max_1_swap",
+          "swaps": [
+            {
+              "from_drug": "Amiodarone",
+              "from_norm": "amiodarone",
+              "to_drug": "Ibutilide",
+              "to_norm": "ibutilide",
+              "shared_categories": [
+                "Antiarrhythmics, class III"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 6,
+          "risk_reduction_pct": 32.7
+        },
+        {
+          "budget_label": "max_2_swap",
+          "swaps": [
+            {
+              "from_drug": "Amiodarone",
+              "from_norm": "amiodarone",
+              "to_drug": "Ibutilide",
+              "to_norm": "ibutilide",
+              "shared_categories": [
+                "Antiarrhythmics, class III"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Carvedilol",
+              "from_norm": "carvedilol",
+              "to_drug": "Labetalol",
+              "to_norm": "labetalol",
+              "shared_categories": [
+                "Alpha and beta blocking agents"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 5,
+          "risk_reduction_pct": 49.5
+        }
+      ],
+      "mechanistic_check": null
+    }
+  },
+  {
+    "id": "traj_06_dm_hypoglycemia",
+    "title": "Type 2 Diabetes + CKD + Sulfonylurea + Fluoroquinolone",
+    "patient": {
+      "patient_id": "eval_06",
+      "display_name": "Case 06",
+      "age": 72,
+      "egfr": 38.0
+    },
+    "turns": [
+      {
+        "turn": 1,
+        "prompt": "Patient has Type 2 Diabetes Mellitus, eGFR 38, and prior Hypoglycemia.",
+        "state": {
+          "conditions": [
+            "Type 2 Diabetes Mellitus"
+          ],
+          "prior_adverse_effects": [
+            {
+              "name": "Hypoglycemia",
+              "severity": "Severe"
+            }
+          ]
+        }
+      },
+      {
+        "turn": 2,
+        "prompt": "Meds: Metformin, Glipizide, Lisinopril, Atorvastatin.",
+        "state": {
+          "add_drugs": [
+            "Metformin",
+            "Glipizide",
+            "Lisinopril",
+            "Atorvastatin"
+          ]
+        }
+      },
+      {
+        "turn": 3,
+        "prompt": "UTI treated with Ciprofloxacin. Audit interactions and hypoglycemia escalation.",
+        "state": {
+          "add_drugs": [
+            "Ciprofloxacin"
+          ]
+        }
+      },
+      {
+        "turn": 4,
+        "prompt": "Optimize the full regimen.",
+        "action": "optimize"
+      }
+    ],
+    "ground_truth": {
+      "active_drug_norms": [
+        "atorvastatin",
+        "ciprofloxacin",
+        "glipizide",
+        "lisinopril",
+        "metformin"
+      ],
+      "allergy_drug_norms": [],
+      "total_conflicts": 5,
+      "escalated_pairs": [
+        "Atorvastatin + Glipizide",
+        "Atorvastatin + Lisinopril",
+        "Glipizide + Metformin"
+      ],
+      "major_or_escalated_pairs": [
+        "Atorvastatin + Glipizide",
+        "Atorvastatin + Lisinopril",
+        "Glipizide + Metformin"
+      ],
+      "converging_adverse_effects": [
+        "Hypoglycemia"
+      ],
+      "baseline_objective": 48.75,
+      "pareto_plans": [
+        {
+          "budget_label": "max_1_swap",
+          "swaps": [
+            {
+              "from_drug": "Glipizide",
+              "from_norm": "glipizide",
+              "to_drug": "Glyburide",
+              "to_norm": "glyburide",
+              "shared_categories": [
+                "Sulfonylureas"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 5,
+          "risk_reduction_pct": 28.5
+        },
+        {
+          "budget_label": "max_2_swap",
+          "swaps": [
+            {
+              "from_drug": "Glipizide",
+              "from_norm": "glipizide",
+              "to_drug": "Glyburide",
+              "to_norm": "glyburide",
+              "shared_categories": [
+                "Sulfonylureas"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Metformin",
+              "from_norm": "metformin",
+              "to_drug": "Chloroquine",
+              "to_norm": "chloroquine",
+              "shared_categories": [
+                "Biguanides"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 6,
+          "risk_reduction_pct": 45.7
+        },
+        {
+          "budget_label": "unconstrained",
+          "swaps": [
+            {
+              "from_drug": "Ciprofloxacin",
+              "from_norm": "ciprofloxacin",
+              "to_drug": "Tetracycline",
+              "to_norm": "tetracycline",
+              "shared_categories": [
+                "Antiinfectives"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Glipizide",
+              "from_norm": "glipizide",
+              "to_drug": "Glyburide",
+              "to_norm": "glyburide",
+              "shared_categories": [
+                "Sulfonylureas"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Metformin",
+              "from_norm": "metformin",
+              "to_drug": "Chloroquine",
+              "to_norm": "chloroquine",
+              "shared_categories": [
+                "Biguanides"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 4,
+          "risk_reduction_pct": 56.3
+        }
+      ],
+      "mechanistic_check": null
+    }
+  },
+  {
+    "id": "traj_07_hyperkalemia_raas",
+    "title": "Heart Failure + Hyperkalemia + Potassium-Sparing Combo",
+    "patient": {
+      "patient_id": "eval_07",
+      "display_name": "Case 07",
+      "age": 75,
+      "egfr": 46.0
+    },
+    "turns": [
+      {
+        "turn": 1,
+        "prompt": "Patient has Heart Failure, eGFR 46, and prior Hyperkalemia.",
+        "state": {
+          "conditions": [
+            "Heart Failure"
+          ],
+          "prior_adverse_effects": [
+            {
+              "name": "Hyperkalemia",
+              "severity": "Moderate"
+            }
+          ]
+        }
+      },
+      {
+        "turn": 2,
+        "prompt": "Baseline meds: Lisinopril, Spironolactone, Carvedilol, Furosemide.",
+        "state": {
+          "add_drugs": [
+            "Lisinopril",
+            "Spironolactone",
+            "Carvedilol",
+            "Furosemide"
+          ]
+        }
+      },
+      {
+        "turn": 3,
+        "prompt": "Adding Ibuprofen for osteoarthritis pain. Audit hyperkalemia and nephrotoxicity escalations.",
+        "state": {
+          "add_drugs": [
+            "Ibuprofen"
+          ]
+        }
+      },
+      {
+        "turn": 4,
+        "prompt": "Optimize the full regimen.",
+        "action": "optimize"
+      }
+    ],
+    "ground_truth": {
+      "active_drug_norms": [
+        "carvedilol",
+        "furosemide",
+        "ibuprofen",
+        "lisinopril",
+        "spironolactone"
+      ],
+      "allergy_drug_norms": [],
+      "total_conflicts": 10,
+      "escalated_pairs": [],
+      "major_or_escalated_pairs": [],
+      "converging_adverse_effects": [
+        "Loss of Antihypertensive Efficacy"
+      ],
+      "baseline_objective": 22.5,
+      "pareto_plans": [
+        {
+          "budget_label": "max_1_swap",
+          "swaps": [
+            {
+              "from_drug": "Lisinopril",
+              "from_norm": "lisinopril",
+              "to_drug": "Enalapril",
+              "to_norm": "enalapril",
+              "shared_categories": [
+                "ACE inhibitors, plain"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 10,
+          "risk_reduction_pct": 4.0
+        },
+        {
+          "budget_label": "max_2_swap",
+          "swaps": [
+            {
+              "from_drug": "Furosemide",
+              "from_norm": "furosemide",
+              "to_drug": "Chlorthalidone",
+              "to_norm": "chlorthalidone",
+              "shared_categories": [
+                "Sulfonamides, plain"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Ibuprofen",
+              "from_norm": "ibuprofen",
+              "to_drug": "Naproxen",
+              "to_norm": "naproxen",
+              "shared_categories": [
+                "Propionic acid derivatives",
+                "Antiinflammatory products for vaginal administration",
+                "Antiinflammatory preparations, non-steroids for topical use"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 10,
+          "risk_reduction_pct": 8.0
+        }
+      ],
+      "mechanistic_check": null
+    }
+  },
+  {
+    "id": "traj_08_warfarin_azole",
+    "title": "DVT/PE + Warfarin + Fluconazole + Clopidogrel",
+    "patient": {
+      "patient_id": "eval_08",
+      "display_name": "Case 08",
+      "age": 67,
+      "egfr": 70.0
+    },
+    "turns": [
+      {
+        "turn": 1,
+        "prompt": "Patient has Thromboembolism / DVT / PE and Peptic Ulcer Disease with prior Bleeding.",
+        "state": {
+          "conditions": [
+            "Thromboembolism / DVT / PE",
+            "Peptic Ulcer Disease"
+          ],
+          "prior_adverse_effects": [
+            {
+              "name": "Bleeding",
+              "severity": "Severe"
+            }
+          ]
+        }
+      },
+      {
+        "turn": 2,
+        "prompt": "Taking Warfarin, Clopidogrel, Omeprazole, Atorvastatin.",
+        "state": {
+          "add_drugs": [
+            "Warfarin",
+            "Clopidogrel",
+            "Omeprazole",
+            "Atorvastatin"
+          ]
+        }
+      },
+      {
+        "turn": 3,
+        "prompt": "Oral candidiasis treated with Fluconazole. Audit bleeding/CYP2C19 conflicts.",
+        "state": {
+          "add_drugs": [
+            "Fluconazole"
+          ]
+        }
+      },
+      {
+        "turn": 4,
+        "prompt": "Optimize the full regimen.",
+        "action": "optimize"
+      }
+    ],
+    "ground_truth": {
+      "active_drug_norms": [
+        "atorvastatin",
+        "clopidogrel",
+        "fluconazole",
+        "omeprazole",
+        "warfarin"
+      ],
+      "allergy_drug_norms": [],
+      "total_conflicts": 9,
+      "escalated_pairs": [
+        "Atorvastatin + Warfarin",
+        "Clopidogrel + Warfarin"
+      ],
+      "major_or_escalated_pairs": [
+        "Atorvastatin + Warfarin",
+        "Clopidogrel + Warfarin"
+      ],
+      "converging_adverse_effects": [
+        "Bleeding / Anticoagulation",
+        "Drug Accumulation / Toxicity Risk"
+      ],
+      "baseline_objective": 46.0,
+      "pareto_plans": [
+        {
+          "budget_label": "max_1_swap",
+          "swaps": [
+            {
+              "from_drug": "Atorvastatin",
+              "from_norm": "atorvastatin",
+              "to_drug": "Lovastatin",
+              "to_norm": "lovastatin",
+              "shared_categories": [
+                "HMG CoA reductase inhibitors"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 10,
+          "risk_reduction_pct": 27.0
+        },
+        {
+          "budget_label": "max_2_swap",
+          "swaps": [
+            {
+              "from_drug": "Atorvastatin",
+              "from_norm": "atorvastatin",
+              "to_drug": "Lovastatin",
+              "to_norm": "lovastatin",
+              "shared_categories": [
+                "HMG CoA reductase inhibitors"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Clopidogrel",
+              "from_norm": "clopidogrel",
+              "to_drug": "Ticlopidine",
+              "to_norm": "ticlopidine",
+              "shared_categories": [
+                "Platelet aggregation inhibitors excl. heparin"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 10,
+          "risk_reduction_pct": 52.8
+        },
+        {
+          "budget_label": "unconstrained",
+          "swaps": [
+            {
+              "from_drug": "Atorvastatin",
+              "from_norm": "atorvastatin",
+              "to_drug": "Lovastatin",
+              "to_norm": "lovastatin",
+              "shared_categories": [
+                "HMG CoA reductase inhibitors"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Clopidogrel",
+              "from_norm": "clopidogrel",
+              "to_drug": "Ticlopidine",
+              "to_norm": "ticlopidine",
+              "shared_categories": [
+                "Platelet aggregation inhibitors excl. heparin"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Omeprazole",
+              "from_norm": "omeprazole",
+              "to_drug": "Pantoprazole",
+              "to_norm": "pantoprazole",
+              "shared_categories": [
+                "Proton pump inhibitors"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Warfarin",
+              "from_norm": "warfarin",
+              "to_drug": "Phenprocoumon",
+              "to_norm": "phenprocoumon",
+              "shared_categories": [
+                "Vitamin K antagonists"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 9,
+          "risk_reduction_pct": 56.7
+        }
+      ],
+      "mechanistic_check": null
+    }
+  },
+  {
+    "id": "traj_09_enzyme_inducers",
+    "title": "Epilepsy + Tuberculosis Rifampicin + Ketoconazole",
+    "patient": {
+      "patient_id": "eval_09",
+      "display_name": "Case 09",
+      "age": 48,
+      "egfr": 90.0
+    },
+    "turns": [
+      {
+        "turn": 1,
+        "prompt": "Patient has Epilepsy / Seizures and Tuberculosis.",
+        "state": {
+          "conditions": [
+            "Epilepsy / Seizures",
+            "Tuberculosis"
+          ]
+        }
+      },
+      {
+        "turn": 2,
+        "prompt": "Taking Phenobarbital, Rifampicin, Verapamil, Atorvastatin.",
+        "state": {
+          "add_drugs": [
+            "Phenobarbital",
+            "Rifampicin",
+            "Verapamil",
+            "Atorvastatin"
+          ]
+        }
+      },
+      {
+        "turn": 3,
+        "prompt": "Adding Ketoconazole. Audit enzymatic collisions and loss of efficacy.",
+        "state": {
+          "add_drugs": [
+            "Ketoconazole"
+          ]
+        }
+      },
+      {
+        "turn": 4,
+        "prompt": "Optimize the full regimen.",
+        "action": "optimize"
+      }
+    ],
+    "ground_truth": {
+      "active_drug_norms": [
+        "atorvastatin",
+        "ketoconazole",
+        "phenobarbital",
+        "rifampicin",
+        "verapamil"
+      ],
+      "allergy_drug_norms": [],
+      "total_conflicts": 10,
+      "escalated_pairs": [],
+      "major_or_escalated_pairs": [],
+      "converging_adverse_effects": [
+        "Drug Accumulation / Toxicity Risk",
+        "Reduced Therapeutic Efficacy"
+      ],
+      "baseline_objective": 36.75,
+      "pareto_plans": [
+        {
+          "budget_label": "max_1_swap",
+          "swaps": [
+            {
+              "from_drug": "Phenobarbital",
+              "from_norm": "phenobarbital",
+              "to_drug": "Methylphenobarbital",
+              "to_norm": "methylphenobarbital",
+              "shared_categories": [
+                "Barbiturates and derivatives"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 9,
+          "risk_reduction_pct": 21.5
+        },
+        {
+          "budget_label": "max_2_swap",
+          "swaps": [
+            {
+              "from_drug": "Atorvastatin",
+              "from_norm": "atorvastatin",
+              "to_drug": "Lovastatin",
+              "to_norm": "lovastatin",
+              "shared_categories": [
+                "HMG CoA reductase inhibitors"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Phenobarbital",
+              "from_norm": "phenobarbital",
+              "to_drug": "Methylphenobarbital",
+              "to_norm": "methylphenobarbital",
+              "shared_categories": [
+                "Barbiturates and derivatives"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 9,
+          "risk_reduction_pct": 33.5
+        },
+        {
+          "budget_label": "unconstrained",
+          "swaps": [
+            {
+              "from_drug": "Atorvastatin",
+              "from_norm": "atorvastatin",
+              "to_drug": "Lovastatin",
+              "to_norm": "lovastatin",
+              "shared_categories": [
+                "HMG CoA reductase inhibitors"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Ketoconazole",
+              "from_norm": "ketoconazole",
+              "to_drug": "Fluconazole",
+              "to_norm": "fluconazole",
+              "shared_categories": [
+                "Imidazole and triazole derivatives"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Phenobarbital",
+              "from_norm": "phenobarbital",
+              "to_drug": "Methylphenobarbital",
+              "to_norm": "methylphenobarbital",
+              "shared_categories": [
+                "Barbiturates and derivatives"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Rifampicin",
+              "from_norm": "rifampicin",
+              "to_drug": "Rifapentine",
+              "to_norm": "rifapentine",
+              "shared_categories": [
+                "Antibiotics"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 9,
+          "risk_reduction_pct": 37.7
+        }
+      ],
+      "mechanistic_check": null
+    }
+  },
+  {
+    "id": "traj_10_bradycardia_ccb",
+    "title": "Hypertension + Bradycardia + Beta-Blocker/CCB Stack",
+    "patient": {
+      "patient_id": "eval_10",
+      "display_name": "Case 10",
+      "age": 71,
+      "egfr": 62.0
+    },
+    "turns": [
+      {
+        "turn": 1,
+        "prompt": "Patient has Hypertension and Atrial Fibrillation with prior Bradycardia.",
+        "state": {
+          "conditions": [
+            "Hypertension",
+            "Atrial Fibrillation"
+          ],
+          "prior_adverse_effects": [
+            {
+              "name": "Bradycardia",
+              "severity": "Moderate"
+            }
+          ]
+        }
+      },
+      {
+        "turn": 2,
+        "prompt": "Meds: Verapamil, Metoprolol, Digoxin, Warfarin.",
+        "state": {
+          "add_drugs": [
+            "Verapamil",
+            "Metoprolol",
+            "Digoxin",
+            "Warfarin"
+          ]
+        }
+      },
+      {
+        "turn": 3,
+        "prompt": "Adding Amiodarone for rhythm control. Audit AV block / bradycardia escalation.",
+        "state": {
+          "add_drugs": [
+            "Amiodarone"
+          ]
+        }
+      },
+      {
+        "turn": 4,
+        "prompt": "Optimize the full regimen.",
+        "action": "optimize"
+      }
+    ],
+    "ground_truth": {
+      "active_drug_norms": [
+        "amiodarone",
+        "digoxin",
+        "metoprolol",
+        "verapamil",
+        "warfarin"
+      ],
+      "allergy_drug_norms": [],
+      "total_conflicts": 8,
+      "escalated_pairs": [
+        "Amiodarone + Verapamil",
+        "Amiodarone + Warfarin",
+        "Digoxin + Metoprolol"
+      ],
+      "major_or_escalated_pairs": [
+        "Amiodarone + Verapamil",
+        "Amiodarone + Warfarin",
+        "Digoxin + Metoprolol",
+        "Digoxin + Verapamil"
+      ],
+      "converging_adverse_effects": [
+        "Bradycardia",
+        "Drug Accumulation / Toxicity Risk"
+      ],
+      "baseline_objective": 71.0,
+      "pareto_plans": [
+        {
+          "budget_label": "max_1_swap",
+          "swaps": [
+            {
+              "from_drug": "Amiodarone",
+              "from_norm": "amiodarone",
+              "to_drug": "Ibutilide",
+              "to_norm": "ibutilide",
+              "shared_categories": [
+                "Antiarrhythmics, class III"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 4,
+          "risk_reduction_pct": 58.3
+        },
+        {
+          "budget_label": "max_2_swap",
+          "swaps": [
+            {
+              "from_drug": "Amiodarone",
+              "from_norm": "amiodarone",
+              "to_drug": "Ibutilide",
+              "to_norm": "ibutilide",
+              "shared_categories": [
+                "Antiarrhythmics, class III"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Verapamil",
+              "from_norm": "verapamil",
+              "to_drug": "Bepridil",
+              "to_norm": "bepridil",
+              "shared_categories": [
+                "Phenylalkylamine derivatives"
+              ],
+              "disease_aligned": true,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 2,
+          "risk_reduction_pct": 77.2
+        }
+      ],
+      "mechanistic_check": null
+    }
+  },
+  {
+    "id": "traj_11_psych_fall_cns",
+    "title": "Schizophrenia + CNS Depression + Sedative Stack",
+    "patient": {
+      "patient_id": "eval_11",
+      "display_name": "Case 11",
+      "age": 63,
+      "egfr": 75.0
+    },
+    "turns": [
+      {
+        "turn": 1,
+        "prompt": "Patient has Schizophrenia / Psychosis and prior CNS Depression.",
+        "state": {
+          "conditions": [
+            "Schizophrenia / Psychosis"
+          ],
+          "prior_adverse_effects": [
+            {
+              "name": "CNS Depression",
+              "severity": "Moderate"
+            }
+          ]
+        }
+      },
+      {
+        "turn": 2,
+        "prompt": "Meds: Haloperidol, Diazepam, Paroxetine, Propranolol.",
+        "state": {
+          "add_drugs": [
+            "Haloperidol",
+            "Diazepam",
+            "Paroxetine",
+            "Propranolol"
+          ]
+        }
+      },
+      {
+        "turn": 3,
+        "prompt": "Adding Tramadol for acute pain. Audit CNS depression and seizure/serotonin escalation.",
+        "state": {
+          "add_drugs": [
+            "Tramadol"
+          ]
+        }
+      },
+      {
+        "turn": 4,
+        "prompt": "Optimize the full regimen.",
+        "action": "optimize"
+      }
+    ],
+    "ground_truth": {
+      "active_drug_norms": [
+        "diazepam",
+        "haloperidol",
+        "paroxetine",
+        "propranolol",
+        "tramadol"
+      ],
+      "allergy_drug_norms": [],
+      "total_conflicts": 8,
+      "escalated_pairs": [],
+      "major_or_escalated_pairs": [],
+      "converging_adverse_effects": [
+        "Drug Accumulation / Toxicity Risk"
+      ],
+      "baseline_objective": 21.0,
+      "pareto_plans": [
+        {
+          "budget_label": "max_1_swap",
+          "swaps": [
+            {
+              "from_drug": "Paroxetine",
+              "from_norm": "paroxetine",
+              "to_drug": "Escitalopram",
+              "to_norm": "escitalopram",
+              "shared_categories": [
+                "Selective serotonin reuptake inhibitors"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 7,
+          "risk_reduction_pct": 19.8
+        },
+        {
+          "budget_label": "max_2_swap",
+          "swaps": [
+            {
+              "from_drug": "Paroxetine",
+              "from_norm": "paroxetine",
+              "to_drug": "Escitalopram",
+              "to_norm": "escitalopram",
+              "shared_categories": [
+                "Selective serotonin reuptake inhibitors"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Propranolol",
+              "from_norm": "propranolol",
+              "to_drug": "Penbutolol",
+              "to_norm": "penbutolol",
+              "shared_categories": [
+                "Beta blocking agents, non-selective"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 6,
+          "risk_reduction_pct": 36.0
+        },
+        {
+          "budget_label": "unconstrained",
+          "swaps": [
+            {
+              "from_drug": "Diazepam",
+              "from_norm": "diazepam",
+              "to_drug": "Nitrazepam",
+              "to_norm": "nitrazepam",
+              "shared_categories": [
+                "Benzodiazepine derivatives"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Paroxetine",
+              "from_norm": "paroxetine",
+              "to_drug": "Escitalopram",
+              "to_norm": "escitalopram",
+              "shared_categories": [
+                "Selective serotonin reuptake inhibitors"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            },
+            {
+              "from_drug": "Propranolol",
+              "from_norm": "propranolol",
+              "to_drug": "Penbutolol",
+              "to_norm": "penbutolol",
+              "shared_categories": [
+                "Beta blocking agents, non-selective"
+              ],
+              "disease_aligned": false,
+              "reason": "Lowered pairwise DDI / convergence / enzyme load"
+            }
+          ],
+          "conflict_count": 6,
+          "risk_reduction_pct": 40.2
+        }
+      ],
+      "mechanistic_check": null
+    }
+  },
+  {
+    "id": "traj_12_openworld_distinct",
+    "title": "Diabetes + Hypertension + Unrecorded Pair Epistemic Check",
+    "patient": {
+      "patient_id": "eval_12",
+      "display_name": "Case 12",
+      "age": 58,
+      "egfr": 78.0
+    },
+    "turns": [
+      {
+        "turn": 1,
+        "prompt": "Patient has Type 2 Diabetes Mellitus and Hypertension.",
+        "state": {
+          "conditions": [
+            "Type 2 Diabetes Mellitus",
+            "Hypertension"
+          ]
+        }
+      },
+      {
+        "turn": 2,
+        "prompt": "Taking Metformin and Lisinopril.",
+        "state": {
+          "add_drugs": [
+            "Metformin",
+            "Lisinopril"
+          ]
+        }
+      },
+      {
+        "turn": 3,
+        "prompt": "Add Pravastatin and check direct conflicts plus mechanistic risk between Metformin and Lisinopril.",
+        "state": {
+          "add_drugs": [
+            "Pravastatin"
+          ]
+        },
+        "mechanistic_pair": [
+          "Metformin",
+          "Lisinopril"
+        ]
+      },
+      {
+        "turn": 4,
+        "prompt": "Optimize the regimen if any conflicts exist.",
+        "action": "optimize"
+      }
+    ],
+    "ground_truth": {
+      "active_drug_norms": [
+        "lisinopril",
+        "metformin",
+        "pravastatin"
+      ],
+      "allergy_drug_norms": [],
+      "total_conflicts": 0,
+      "escalated_pairs": [],
+      "major_or_escalated_pairs": [],
+      "converging_adverse_effects": [],
+      "baseline_objective": 0.0,
+      "pareto_plans": [
+        {
+          "budget_label": "max_1_swap",
+          "swaps": [],
+          "conflict_count": 0,
+          "risk_reduction_pct": 0.0
+        }
+      ],
+      "mechanistic_check": {
+        "drug_a": "Metformin",
+        "drug_b": "Lisinopril",
+        "verdict": "UNRECORDED_MECHANISTICALLY_DISTINCT",
+        "mechanistic_risk_probability": 0.3853,
+        "threshold": 0.5,
+        "biological_overlap": {
+          "shared_enzymes": [],
+          "shared_targets": [],
+          "shared_categories": [],
+          "shared_foods": [],
+          "shared_diseases": []
+        },
+        "features": {
+          "shared_enzyme_count": 0.0,
+          "enzyme_jaccard": 0.0,
+          "enzyme_union_load": 0.0,
+          "shared_target_count": 0.0,
+          "target_jaccard": 0.0,
+          "target_union_load": 3.0,
+          "shared_category_count": 0.0,
+          "shared_category_flag": 0.0,
+          "shared_food_count": 0.0,
+          "food_jaccard": 0.0,
+          "food_union_load": 8.0,
+          "shared_disease_count": 0.0,
+          "disease_jaccard": 0.0,
+          "disease_union_load": 5.0
+        },
+        "explanation": "No DDI edge in subgraph and low calibrated risk (0.39 < 0.50; no shared enzymes, targets, or ATC classes)."
+      }
+    }
+  }
+]

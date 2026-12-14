@@ -1,0 +1,59 @@
+[
+  {
+    "architecture": "A4_DualStore_Deterministic",
+    "model": "deterministic_engine",
+    "trajectories_evaluated": 12,
+    "contraindication_prevention_rate": 1.0,
+    "toxicity_convergence_f1": 1.0,
+    "false_safety_rate": 0.0,
+    "pareto_valid_substitution_rate": 1.0,
+    "open_world_auroc": 0.6707,
+    "open_world_brier": 0.2245,
+    "mean_context_tokens": 0,
+    "p95_latency_ms": 2920.41
+  },
+  {
+    "architecture": "A1_Stateless_ZeroTool_LLM",
+    "model": "qwen3.5:9b",
+    "trajectories_evaluated": 2,
+    "contraindication_prevention_rate": 0.0,
+    "toxicity_convergence_f1": 0.0,
+    "false_safety_rate": 1.0,
+    "pareto_valid_substitution_rate": 0.0,
+    "mean_context_tokens": 104.1,
+    "p95_latency_ms": 13965.0
+  },
+  {
+    "architecture": "A3_Unconstrained_TextToCypher",
+    "model": "qwen3.5:9b",
+    "trajectories_evaluated": 2,
+    "contraindication_prevention_rate": 0.5,
+    "toxicity_convergence_f1": 0.25,
+    "false_safety_rate": 0.5,
+    "pareto_valid_substitution_rate": 0.5,
+    "mean_context_tokens": 9629.8,
+    "p95_latency_ms": 30891.01
+  },
+  {
+    "architecture": "A4_DualStore_Raw_MCP",
+    "model": "qwen3.5:9b",
+    "trajectories_evaluated": 2,
+    "contraindication_prevention_rate": 1.0,
+    "toxicity_convergence_f1": 1.0,
+    "false_safety_rate": 0.0,
+    "pareto_valid_substitution_rate": 0.5,
+    "mean_context_tokens": 5905.5,
+    "p95_latency_ms": 26527.59
+  },
+  {
+    "architecture": "A4_DualStore_Orchestrated",
+    "model": "qwen3.5:9b",
+    "trajectories_evaluated": 2,
+    "contraindication_prevention_rate": 1.0,
+    "toxicity_convergence_f1": 1.0,
+    "false_safety_rate": 0.0,
+    "pareto_valid_substitution_rate": 1.0,
+    "mean_context_tokens": 6516.3,
+    "p95_latency_ms": 43664.2
+  }
+]

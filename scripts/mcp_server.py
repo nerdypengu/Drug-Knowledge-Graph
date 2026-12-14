@@ -1,15 +1,15 @@
-"""Phase 3 Local-First Polypharmacy & Drug Repurposing MCP Server.
+"""Phase 3+ Dual-Store Polypharmacy, Patient Memory & Drug Repurposing MCP Server.
 
-Exposes the embedded Relate database (data/polypharmacy.rl) strictly in
-read-only mode (`read_only=True`) with parameterized Cypher tools covering:
+Exposes the immutable biomedical Relate database (data/polypharmacy.rl, read_only=True)
+federated with isolated per-patient episodic Relate stores (data/patients/{patient_id}.rl):
   - Drug & clinical alias resolution
-  - CQ1: Direct pairwise conflict audit
-  - CQ2: Cumulative toxicity convergence (2-3 hops)
-  - CQ3: Regimen bottleneck detection
-  - CQ4: Conflict-free same-class substitute discovery (Closed-World guarded)
-  - CQ5: Dietary / herbal lifestyle audit
-  - CQ6-CQ8: Target-based cross-class & polypharmacy-safe drug repurposing
-  - CQ9: Shared-enzyme pharmacokinetic collision explanation
+  - CQ1-CQ9 tools with optional patient_id federation (severity escalation & allergy exclusion)
+  - 5 new tools:
+      * create_or_load_patient_profile
+      * upsert_patient_clinical_state
+      * get_patient_context_subgraph
+      * optimize_full_regimen
+      * score_unrecorded_pair_mechanistically
   - Read-only Cypher fallback with parameter binding and LIMIT enforcement
 """
 
@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
@@ -26,9 +27,22 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "polypharmacy.rl"
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+
+from mechanistic_scorer import OpenWorldMechanisticScorer  # noqa: E402
+from patient_graph_manager import (  # noqa: E402
+    CONDITION_RISK_EFFECTS,
+    RENAL_IMPAIRMENT_EFFECTS,
+    PatientGraphManager,
+)
+from regimen_optimizer import RegimenOptimizer  # noqa: E402
+
+DEFAULT_DB_PATH = _SCRIPTS_DIR.parent / "data" / "polypharmacy.rl"
 MAX_LIMIT = 100
 READ_ONLY_HINT = ToolAnnotations(readOnlyHint=True, idempotentHint=True)
+MUTATING_HINT = ToolAnnotations(readOnlyHint=False, idempotentHint=False)
 
 _WRITE_KEYWORD_RE = re.compile(
     r"\b(CREATE|MERGE|SET|DELETE|DETACH|REMOVE|DROP|ALTER|LOAD\s+CSV|CALL\s+\{)\b",
@@ -39,17 +53,33 @@ _HAS_LIMIT_RE = re.compile(r"\bLIMIT\s+(\d+|\$[A-Za-z_]\w*)\b", re.IGNORECASE)
 
 
 def get_db_path() -> Path:
-    """Resolve the Relate database path from RELATE_DB_PATH or default location."""
+    """Resolve the Relate biomedical KB path from RELATE_DB_PATH or default location."""
     env_path = os.environ.get("RELATE_DB_PATH")
     if env_path:
         p = Path(env_path)
-        return p if p.is_absolute() else (Path(__file__).resolve().parent.parent / p)
+        return p if p.is_absolute() else (_SCRIPTS_DIR.parent / p)
     return DEFAULT_DB_PATH
+
+
+def _get_manager() -> PatientGraphManager:
+    return PatientGraphManager(kb_path=get_db_path())
+
+
+_SCORER_CACHE: dict[Path, OpenWorldMechanisticScorer] = {}
+
+
+def _get_scorer() -> OpenWorldMechanisticScorer:
+    kb = get_db_path()
+    scorer = _SCORER_CACHE.get(kb)
+    if scorer is None:
+        scorer = OpenWorldMechanisticScorer(kb_path=kb)
+        _SCORER_CACHE[kb] = scorer
+    return scorer
 
 
 @contextmanager
 def open_readonly_db() -> Iterator[relate.Connection]:
-    """Open the Relate store strictly read-only."""
+    """Open the immutable biomedical Relate store strictly read-only."""
     db_path = get_db_path()
     if not db_path.exists():
         raise FileNotFoundError(f"Relate database not found: {db_path}")
@@ -136,6 +166,18 @@ def _norm_codes(resolved: list[dict[str, Any]]) -> list[str]:
     return [str(r["norm_name"]) for r in resolved]
 
 
+def _resolve_drugs_with_optional_patient(
+    drugs: list[str] | None, patient_id: str | None
+) -> tuple[list[str], PatientGraphManager | None, Any | None]:
+    """Pull active drugs from patient store if drugs is omitted and patient_id is provided."""
+    if not patient_id:
+        return list(drugs or []), None, None
+    mgr = _get_manager()
+    ctx = mgr.get_federated_context(patient_id)
+    effective_drugs = list(drugs) if drugs else list(ctx.active_drug_norms)
+    return effective_drugs, mgr, ctx
+
+
 mcp = MCPServer("polypharmacy-relate-auditor")
 
 
@@ -148,14 +190,19 @@ def resolve_drugs(drug_names: list[str]) -> dict[str, Any]:
 
 
 @mcp.tool(annotations=READ_ONLY_HINT)
-def check_direct_conflicts(drugs: list[str], limit: int = 50) -> dict[str, Any]:
-    """CQ1: Audit direct pairwise Drug-Drug Interactions and mechanisms for a regimen."""
+def check_direct_conflicts(
+    drugs: list[str] | None = None,
+    limit: int = 50,
+    patient_id: str | None = None,
+) -> dict[str, Any]:
+    """CQ1: Audit direct pairwise DDIs and mechanisms (with optional patient_id severity escalation)."""
     capped = bound_limit(limit, default=50)
+    eff_drugs, mgr, ctx = _resolve_drugs_with_optional_patient(drugs, patient_id)
     with open_readonly_db() as conn:
-        resolved, unresolved = resolve_drug_list(conn, drugs)
+        resolved, unresolved = resolve_drug_list(conn, eff_drugs)
         norms = _norm_codes(resolved)
         if len(norms) < 2:
-            return {"resolved": resolved, "unresolved": unresolved, "conflicts": []}
+            return {"patient_id": patient_id, "resolved": resolved, "unresolved": unresolved, "conflict_count": 0, "conflicts": []}
 
         rows = conn.execute(
             """
@@ -173,24 +220,42 @@ def check_direct_conflicts(drugs: list[str], limit: int = 50) -> dict[str, Any]:
             """,
             {"drugs": norms, "limit": capped},
         ).fetchall()
+
+        conflicts = [dict(r) for r in rows]
+        if mgr is not None and patient_id:
+            conflicts = mgr.evaluate_conflict_escalations(patient_id, conflicts)
+        else:
+            for c in conflicts:
+                c["escalated"] = False
+                c["effective_severity"] = c.get("severity") or "Unspecified"
+                c["escalation_triggers"] = []
+
         return {
+            "patient_id": patient_id,
             "resolved": resolved,
             "unresolved": unresolved,
-            "conflict_count": len(rows),
-            "conflicts": [dict(r) for r in rows],
+            "conflict_count": len(conflicts),
+            "escalated_count": sum(1 for c in conflicts if c.get("effective_severity") == "Contraindicated (Patient-Escalated)"),
+            "conflicts": conflicts,
         }
 
 
 @mcp.tool(annotations=READ_ONLY_HINT)
-def find_toxicity_convergence(drugs: list[str], min_pairs: int = 2, limit: int = 25) -> dict[str, Any]:
+def find_toxicity_convergence(
+    drugs: list[str] | None = None,
+    min_pairs: int = 2,
+    limit: int = 25,
+    patient_id: str | None = None,
+) -> dict[str, Any]:
     """CQ2: Find AdverseEffect nodes triggered by >= min_pairs overlapping drug pairs."""
     capped = bound_limit(limit, default=25)
     min_p = max(1, min_pairs)
+    eff_drugs, _mgr, ctx = _resolve_drugs_with_optional_patient(drugs, patient_id)
     with open_readonly_db() as conn:
-        resolved, unresolved = resolve_drug_list(conn, drugs)
+        resolved, unresolved = resolve_drug_list(conn, eff_drugs)
         norms = _norm_codes(resolved)
         if len(norms) < 2:
-            return {"resolved": resolved, "unresolved": unresolved, "convergences": []}
+            return {"patient_id": patient_id, "resolved": resolved, "unresolved": unresolved, "convergences": []}
 
         rows = conn.execute(
             """
@@ -208,22 +273,43 @@ def find_toxicity_convergence(drugs: list[str], min_pairs: int = 2, limit: int =
             """,
             {"drugs": norms, "min_pairs": min_p, "limit": capped},
         ).fetchall()
+
+        risk_set: set[str] = set()
+        if ctx is not None:
+            risk_set |= set(ctx.prior_adverse_effect_names)
+            for cn in ctx.condition_norms:
+                risk_set |= CONDITION_RISK_EFFECTS.get(cn, set())
+            if ctx.egfr is not None and float(ctx.egfr) < 60.0:
+                risk_set |= RENAL_IMPAIRMENT_EFFECTS
+
+        convergences = []
+        for r in rows:
+            item = dict(r)
+            item["patient_risk_match"] = item["adverse_effect"] in risk_set
+            convergences.append(item)
+
         return {
+            "patient_id": patient_id,
             "resolved": resolved,
             "unresolved": unresolved,
-            "convergences": [dict(r) for r in rows],
+            "convergences": convergences,
         }
 
 
 @mcp.tool(annotations=READ_ONLY_HINT)
-def detect_regimen_bottleneck(drugs: list[str], limit: int = 10) -> dict[str, Any]:
+def detect_regimen_bottleneck(
+    drugs: list[str] | None = None,
+    limit: int = 10,
+    patient_id: str | None = None,
+) -> dict[str, Any]:
     """CQ3: Rank drugs in a regimen by intra-regimen conflict degree to find the top bottleneck."""
     capped = bound_limit(limit, default=10)
+    eff_drugs, _mgr, _ctx = _resolve_drugs_with_optional_patient(drugs, patient_id)
     with open_readonly_db() as conn:
-        resolved, unresolved = resolve_drug_list(conn, drugs)
+        resolved, unresolved = resolve_drug_list(conn, eff_drugs)
         norms = _norm_codes(resolved)
         if len(norms) < 2:
-            return {"resolved": resolved, "unresolved": unresolved, "ranking": []}
+            return {"patient_id": patient_id, "resolved": resolved, "unresolved": unresolved, "ranking": []}
 
         rows = conn.execute(
             """
@@ -238,6 +324,7 @@ def detect_regimen_bottleneck(drugs: list[str], limit: int = 10) -> dict[str, An
             {"drugs": norms, "limit": capped},
         ).fetchall()
         return {
+            "patient_id": patient_id,
             "resolved": resolved,
             "unresolved": unresolved,
             "top_bottleneck": dict(rows[0]) if rows else None,
@@ -248,19 +335,31 @@ def detect_regimen_bottleneck(drugs: list[str], limit: int = 10) -> dict[str, An
 @mcp.tool(annotations=READ_ONLY_HINT)
 def find_conflict_free_alternatives(
     target_drug: str,
-    remaining_drugs: list[str],
+    remaining_drugs: list[str] | None = None,
     min_global_degree: int = 10,
     include_lowest_conflict_fallback: bool = True,
     limit: int = 10,
+    patient_id: str | None = None,
 ) -> dict[str, Any]:
-    """CQ4: Find same-TherapeuticCategory approved substitutes (Closed-World guarded)."""
+    """CQ4: Find same-TherapeuticCategory approved substitutes (Closed-World + patient safety guarded)."""
     capped = bound_limit(limit, default=10)
     min_deg = max(1, min_global_degree)
+
+    excluded_norms: set[str] = set()
+    rem_input = list(remaining_drugs or [])
+    if patient_id:
+        mgr = _get_manager()
+        ctx = mgr.get_federated_context(patient_id)
+        excluded_norms = set(ctx.allergy_drug_norms) | set(ctx.suspected_ade_drug_norms)
+        if not rem_input:
+            rem_input = list(ctx.active_drug_norms)
+
     with open_readonly_db() as conn:
         target_res, target_unres = resolve_drug_list(conn, [target_drug])
-        others_res, others_unres = resolve_drug_list(conn, remaining_drugs)
+        others_res, others_unres = resolve_drug_list(conn, rem_input)
         if not target_res:
             return {
+                "patient_id": patient_id,
                 "target_resolved": None,
                 "unresolved": target_unres + others_unres,
                 "zero_conflict_substitutes": [],
@@ -276,6 +375,7 @@ def find_conflict_free_alternatives(
             WHERE cand.norm_name <> $target
               AND cand.status = $status
               AND cand.degree >= $min_deg
+              AND NOT cand.norm_name IN $excluded
               AND NOT EXISTS {
                   MATCH (cand)-[:PARTICIPATES_IN]->(:InteractionEvent)<-[:PARTICIPATES_IN]-(o:Drug)
                   WHERE o.norm_name IN $others
@@ -290,6 +390,7 @@ def find_conflict_free_alternatives(
                 "target": target_norm,
                 "status": "approved",
                 "min_deg": min_deg,
+                "excluded": sorted(excluded_norms),
                 "others": other_norms,
                 "limit": capped,
             },
@@ -303,6 +404,7 @@ def find_conflict_free_alternatives(
                 WHERE cand.norm_name <> $target
                   AND cand.status = $status
                   AND cand.degree >= $min_deg
+                  AND NOT cand.norm_name IN $excluded
                 OPTIONAL MATCH (cand)-[:PARTICIPATES_IN]->(:InteractionEvent)<-[:PARTICIPATES_IN]-(o:Drug)
                 WHERE o.norm_name IN $others
                 WITH cand, collect(DISTINCT cat.name) AS shared_categories,
@@ -317,6 +419,7 @@ def find_conflict_free_alternatives(
                     "target": target_norm,
                     "status": "approved",
                     "min_deg": min_deg,
+                    "excluded": sorted(excluded_norms),
                     "others": other_norms,
                     "limit": capped,
                 },
@@ -324,9 +427,11 @@ def find_conflict_free_alternatives(
             fallback_rows = [dict(r) for r in fb]
 
         return {
+            "patient_id": patient_id,
             "target_resolved": target_res[0],
             "remaining_resolved": others_res,
             "unresolved": target_unres + others_unres,
+            "excluded_by_patient_safety": sorted(excluded_norms),
             "closed_world_guard": {"required_status": "approved", "min_global_degree": min_deg},
             "zero_conflict_substitutes": [dict(r) for r in zero_rows],
             "lowest_conflict_fallback": fallback_rows,
@@ -335,17 +440,19 @@ def find_conflict_free_alternatives(
 
 @mcp.tool(annotations=READ_ONLY_HINT)
 def audit_dietary_conflicts(
-    drugs: list[str],
+    drugs: list[str] | None = None,
     foods_or_supplements: list[str] | None = None,
     limit: int = 50,
+    patient_id: str | None = None,
 ) -> dict[str, Any]:
     """CQ5: Flag FoodOrSupplement conflicts across the medication regimen."""
     capped = bound_limit(limit, default=50)
+    eff_drugs, _mgr, _ctx = _resolve_drugs_with_optional_patient(drugs, patient_id)
     with open_readonly_db() as conn:
-        resolved, unresolved = resolve_drug_list(conn, drugs)
+        resolved, unresolved = resolve_drug_list(conn, eff_drugs)
         norms = _norm_codes(resolved)
         if not norms:
-            return {"resolved": resolved, "unresolved": unresolved, "dietary_flags": []}
+            return {"patient_id": patient_id, "resolved": resolved, "unresolved": unresolved, "dietary_flags": []}
 
         if foods_or_supplements:
             food_filters = [normalize_text(f) for f in foods_or_supplements if f and f.strip()]
@@ -372,6 +479,7 @@ def audit_dietary_conflicts(
             ).fetchall()
 
         return {
+            "patient_id": patient_id,
             "resolved": resolved,
             "unresolved": unresolved,
             "flag_count": len(rows),
@@ -386,18 +494,28 @@ def find_shared_target_repurposing(
     safe_for_regimen: list[str] | None = None,
     min_global_degree: int = 10,
     limit: int = 10,
+    patient_id: str | None = None,
 ) -> dict[str, Any]:
     """CQ6-CQ8: Target-based cross-class discovery and polypharmacy-safe repurposing."""
     capped = bound_limit(limit, default=10)
     min_deg = max(1, min_global_degree)
+
+    excluded_norms: set[str] = set()
+    regimen_input = list(safe_for_regimen or [])
+    if patient_id:
+        mgr = _get_manager()
+        ctx = mgr.get_federated_context(patient_id)
+        excluded_norms = set(ctx.allergy_drug_norms) | set(ctx.suspected_ade_drug_norms)
+        if not regimen_input:
+            regimen_input = list(ctx.active_drug_norms)
 
     with open_readonly_db() as conn:
         if disease_query and disease_query.strip():
             dis_q = normalize_text(disease_query)
             reg_norms: list[str] = []
             reg_unresolved: list[str] = []
-            if safe_for_regimen:
-                reg_res, reg_unresolved = resolve_drug_list(conn, safe_for_regimen)
+            if regimen_input:
+                reg_res, reg_unresolved = resolve_drug_list(conn, regimen_input)
                 reg_norms = _norm_codes(reg_res)
 
             if reg_norms:
@@ -408,6 +526,7 @@ def find_shared_target_repurposing(
                     MATCH (known)-[:TARGETS]->(t:Target)<-[:TARGETS]-(cand:Drug)
                     WHERE cand.status = $status
                       AND cand.degree >= $min_deg
+                      AND NOT cand.norm_name IN $excluded
                       AND NOT (cand)-[:INDICATED_FOR]->(dis)
                       AND NOT EXISTS {
                           MATCH (cand)-[:PARTICIPATES_IN]->(:InteractionEvent)<-[:PARTICIPATES_IN]-(reg:Drug)
@@ -425,6 +544,7 @@ def find_shared_target_repurposing(
                         "disease": dis_q,
                         "status": "approved",
                         "min_deg": min_deg,
+                        "excluded": sorted(excluded_norms),
                         "regimen": reg_norms,
                         "limit": capped,
                     },
@@ -437,6 +557,7 @@ def find_shared_target_repurposing(
                     MATCH (known)-[:TARGETS]->(t:Target)<-[:TARGETS]-(cand:Drug)
                     WHERE cand.status = $status
                       AND cand.degree >= $min_deg
+                      AND NOT cand.norm_name IN $excluded
                       AND NOT (cand)-[:INDICATED_FOR]->(dis)
                     RETURN cand.name AS candidate, cand.degree AS global_degree,
                            count(DISTINCT t) AS shared_targets,
@@ -450,14 +571,17 @@ def find_shared_target_repurposing(
                         "disease": dis_q,
                         "status": "approved",
                         "min_deg": min_deg,
+                        "excluded": sorted(excluded_norms),
                         "limit": capped,
                     },
                 ).fetchall()
 
             return {
+                "patient_id": patient_id,
                 "mode": "polypharmacy_safe_repurposing" if reg_norms else "guilt_by_target_repurposing",
                 "disease_query": disease_query,
                 "regimen_unresolved": reg_unresolved,
+                "excluded_by_patient_safety": sorted(excluded_norms),
                 "candidates": [dict(r) for r in rows],
             }
 
@@ -471,6 +595,7 @@ def find_shared_target_repurposing(
                 MATCH (d1:Drug {norm_name: $drug})-[:TARGETS]->(t:Target)<-[:TARGETS]-(d2:Drug)
                 WHERE d2.norm_name <> $drug
                   AND d2.status = $status
+                  AND NOT d2.norm_name IN $excluded
                   AND NOT EXISTS {
                       MATCH (d1)-[:BELONGS_TO]->(:TherapeuticCategory)<-[:BELONGS_TO]-(d2)
                   }
@@ -480,9 +605,10 @@ def find_shared_target_repurposing(
                 ORDER BY shared_targets DESC, global_degree DESC
                 LIMIT $limit
                 """,
-                {"drug": tnorm, "status": "approved", "limit": capped},
+                {"drug": tnorm, "status": "approved", "excluded": sorted(excluded_norms), "limit": capped},
             ).fetchall()
             return {
+                "patient_id": patient_id,
                 "mode": "cross_class_shared_targets",
                 "target_drug": t_res[0],
                 "matches": [dict(r) for r in rows],
@@ -492,14 +618,19 @@ def find_shared_target_repurposing(
 
 
 @mcp.tool(annotations=READ_ONLY_HINT)
-def explain_enzyme_collisions(drugs: list[str], limit: int = 25) -> dict[str, Any]:
+def explain_enzyme_collisions(
+    drugs: list[str] | None = None,
+    limit: int = 25,
+    patient_id: str | None = None,
+) -> dict[str, Any]:
     """CQ9: Identify shared metabolic Enzymes (BE*) across interacting pairs in a regimen."""
     capped = bound_limit(limit, default=25)
+    eff_drugs, _mgr, _ctx = _resolve_drugs_with_optional_patient(drugs, patient_id)
     with open_readonly_db() as conn:
-        resolved, unresolved = resolve_drug_list(conn, drugs)
+        resolved, unresolved = resolve_drug_list(conn, eff_drugs)
         norms = _norm_codes(resolved)
         if len(norms) < 2:
-            return {"resolved": resolved, "unresolved": unresolved, "collisions": []}
+            return {"patient_id": patient_id, "resolved": resolved, "unresolved": unresolved, "collisions": []}
 
         rows = conn.execute(
             """
@@ -517,10 +648,93 @@ def explain_enzyme_collisions(drugs: list[str], limit: int = 25) -> dict[str, An
             {"drugs": norms, "limit": capped},
         ).fetchall()
         return {
+            "patient_id": patient_id,
             "resolved": resolved,
             "unresolved": unresolved,
             "collisions": [dict(r) for r in rows],
         }
+
+
+# ----------------------------------------------------------------------
+# 5 New Dual-Store Patient Memory, Optimization & Open-World Scorer Tools
+# ----------------------------------------------------------------------
+
+
+@mcp.tool(annotations=MUTATING_HINT)
+def create_or_load_patient_profile(
+    patient_id: str,
+    display_name: str | None = None,
+    age: int | None = None,
+    egfr: float | None = None,
+) -> dict[str, Any]:
+    """Create or open a per-patient Relate graph (data/patients/{patient_id}.rl) and return longitudinal state."""
+    mgr = _get_manager()
+    return mgr.create_or_load_patient(patient_id=patient_id, display_name=display_name, age=age, egfr=egfr)
+
+
+@mcp.tool(annotations=MUTATING_HINT)
+def upsert_patient_clinical_state(
+    patient_id: str,
+    add_drugs: list[str | dict[str, Any]] | None = None,
+    remove_drugs: list[str] | None = None,
+    conditions: list[str] | None = None,
+    remove_conditions: list[str] | None = None,
+    prior_adverse_effects: list[str | dict[str, Any]] | None = None,
+    allergies: list[str | dict[str, Any]] | None = None,
+    egfr: float | None = None,
+    age: int | None = None,
+    turn: int = 1,
+) -> dict[str, Any]:
+    """Ground free-text drugs, conditions, ADEs, and allergies against polypharmacy.rl and commit to patient store."""
+    mgr = _get_manager()
+    return mgr.upsert_clinical_state(
+        patient_id=patient_id,
+        add_drugs=add_drugs,
+        remove_drugs=remove_drugs,
+        conditions=conditions,
+        remove_conditions=remove_conditions,
+        prior_adverse_effects=prior_adverse_effects,
+        allergies=allergies,
+        egfr=egfr,
+        age=age,
+        turn=turn,
+    )
+
+
+@mcp.tool(annotations=READ_ONLY_HINT)
+def get_patient_context_subgraph(patient_id: str) -> dict[str, Any]:
+    """Export the patient's clinical nodes, relationships, federated escalations, and latest AuditTrace as JSON."""
+    mgr = _get_manager()
+    return mgr.get_patient_context_subgraph(patient_id=patient_id)
+
+
+@mcp.tool(annotations=MUTATING_HINT)
+def optimize_full_regimen(
+    patient_id: str | None = None,
+    drugs: list[str] | None = None,
+    min_global_degree: int = 10,
+    max_candidates_per_slot: int = 10,
+) -> dict[str, Any]:
+    """Run exact multi-slot Pareto optimization (1-swap / 2-swap / unconstrained) across the active regimen."""
+    opt = RegimenOptimizer(kb_path=get_db_path())
+    return opt.optimize_regimen(
+        drugs=drugs,
+        patient_id=patient_id,
+        min_global_degree=min_global_degree,
+        max_candidates_per_slot=max_candidates_per_slot,
+        record_audit=bool(patient_id),
+    )
+
+
+@mcp.tool(annotations=READ_ONLY_HINT)
+def score_unrecorded_pair_mechanistically(
+    drug_a: str,
+    drug_b: str,
+    threshold: float = 0.50,
+) -> dict[str, Any]:
+    """Evaluate a drug pair using the calibrated non-DDI mechanistic scorer and cite Enzyme/Target paths."""
+    scorer = _get_scorer()
+    return scorer.score_pair(drug_a=drug_a, drug_b=drug_b, threshold=threshold)
 
 
 @mcp.tool(annotations=READ_ONLY_HINT)

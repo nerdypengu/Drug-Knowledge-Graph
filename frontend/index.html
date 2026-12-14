@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RelateDB Clinical Polypharmacy Auditor</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+<header>
+  <div>
+    <h1>RelateDB Clinical Polypharmacy Auditor</h1>
+    <div class="subtitle">FastAPI Backend + Local Patient Context Memory + Deterministic Safer Swap Engine</div>
+  </div>
+  <div class="badges" id="meta-badges">
+    <span class="badge ok">Loading system status...</span>
+  </div>
+</header>
+
+<nav class="nav-bar">
+  <button class="nav-tab active" data-tab="patient" onclick="switchTab('patient')">1. Patient Clinical Workspace</button>
+  <button class="nav-tab" data-tab="tools" onclick="switchTab('tools')">2. Drug Lookup &amp; Discovery Tools</button>
+  <button class="nav-tab" data-tab="trace" onclick="switchTab('trace')">3. Developer / MCP Inspector</button>
+</nav>
+
+<div class="container">
+  <!-- TAB 1: PATIENT CLINICAL WORKSPACE (HOME) -->
+  <section id="tab-patient" class="tab-pane active">
+    <div class="pt-topbar">
+      <div class="pt-topbar-left">
+        <label style="margin:0; font-size:12px; color:#cbd5e1;">Active Patient:</label>
+        <select id="pt-select" onchange="selectPatient(this.value)"></select>
+        <button class="primary" style="padding:8px 14px;" onclick="openNewPatientModal()">+ New Patient</button>
+        <button class="secondary" onclick="seedDemoPatient('ckd_bleed')" title="Creates a ready-to-explore sample patient with AFib, GI Bleeding, and CKD">Sample: AFib + GI Bleed</button>
+        <button class="secondary" onclick="seedDemoPatient('cardio_nsaid')" title="Creates a sample Heart Failure + NSAID patient">Sample: Heart Failure + NSAID</button>
+      </div>
+      <div class="steps-guide">
+        <span class="step-pill"><strong>1.</strong> Pick or create a patient</span>
+        <span>&rarr;</span>
+        <span class="step-pill"><strong>2.</strong> Review labeled risk graph</span>
+        <span>&rarr;</span>
+        <span class="step-pill"><strong>3.</strong> Find safer swaps or ask AI</span>
+      </div>
+    </div>
+
+    <div class="workspace-3pane">
+      <!-- LEFT PANE: PATIENT CHART & GROUNDED INPUTS -->
+      <div class="pane-card">
+        <div class="card-title" style="margin-bottom:6px;">
+          <span>Patient Chart</span>
+          <button class="secondary" onclick="refreshPatients()" title="Reload saved patient profiles">Reload</button>
+        </div>
+        <div class="section-help">Stores this patient's medications, conditions, allergies, and past side effects locally.</div>
+
+        <div id="pt-summary-badges" style="margin-bottom:12px;">
+          <div class="list-item small">No patient selected yet. Click <strong>+ New Patient</strong> or load a <strong>Sample</strong> patient above to begin.</div>
+        </div>
+
+        <div style="border-top:1px solid var(--border); padding-top:12px; margin-top:8px;">
+          <div style="font-size:13px; font-weight:600; margin-bottom:2px;">Update Patient Chart</div>
+          <div class="section-help">Every entry is verified against the 476-drug knowledge base before saving (unrecognized names are flagged, never blindly saved).</div>
+
+          <div class="field-group">
+            <label>Add Medication(s) <span style="text-transform:none; color:var(--muted);">(comma-separated)</span></label>
+            <input id="mut-drugs" type="text" placeholder="e.g. Ibuprofen, Warfarin, Aspirin" />
+          </div>
+          <div class="field-group">
+            <label>Add Medical Condition(s) <span style="text-transform:none; color:var(--muted);">(used to escalate risks)</span></label>
+            <input id="mut-conds" type="text" placeholder="e.g. Atrial Fibrillation, GI Bleeding" />
+          </div>
+          <div class="field-group">
+            <label>Past Side Effect(s) <span style="text-transform:none; color:var(--muted);">(escalates Moderate DDIs)</span></label>
+            <input id="mut-ades" type="text" placeholder="e.g. Bleeding, Nephrotoxicity, QTc" />
+          </div>
+          <div class="field-group">
+            <label>Drug Allergy <span style="text-transform:none; color:var(--muted);">(blocked from swap suggestions)</span></label>
+            <input id="mut-allergies" type="text" placeholder="e.g. Dofetilide" />
+          </div>
+
+          <button class="primary" style="width:100%; padding:8px; margin-top:4px;" onclick="commitPatientState()">Save to Patient Chart</button>
+          <div id="mut-diagnostics" class="small" style="margin-top:6px;"></div>
+        </div>
+      </div>
+
+      <!-- CENTER PANE: INTERACTIVE LABELED RISK MAP & CLINICAL FINDINGS -->
+      <div class="pane-card">
+        <div class="card-title" style="margin-bottom:4px;">
+          <span>Patient Context &amp; Interaction Graph</span>
+          <span class="cq-tag" id="pt-graph-tag">No patient loaded</span>
+        </div>
+        <div class="section-help">Drag nodes to rearrange, drag background to pan, scroll to zoom, hover to isolate connections, or click any node/edge for actions.</div>
+
+        <div class="graph-toolbar">
+          <div class="graph-filters" id="graph-filter-group">
+            <button class="graph-filter-btn active" data-filter="all" onclick="setGraphFilter('all')">All</button>
+            <button class="graph-filter-btn" data-filter="escalated" onclick="setGraphFilter('escalated')">Escalated Only</button>
+            <button class="graph-filter-btn" data-filter="ddi" onclick="setGraphFilter('ddi')">DDIs</button>
+            <button class="graph-filter-btn" data-filter="patient" onclick="setGraphFilter('patient')">Patient Links</button>
+          </div>
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <label style="display:flex; align-items:center; gap:4px; margin:0; text-transform:none; font-size:11.5px; cursor:pointer; color:#cbd5e1;">
+              <input id="toggle-edge-labels" type="checkbox" checked onchange="if(CURRENT_PT_GRAPH) renderPatientSubgraph(CURRENT_PT_GRAPH, CURRENT_PARETO)" />
+              Labels
+            </label>
+            <button class="secondary" style="padding:3px 8px; font-size:11px;" onclick="zoomGraph(1.2)" title="Zoom in">+</button>
+            <button class="secondary" style="padding:3px 8px; font-size:11px;" onclick="zoomGraph(1/1.2)" title="Zoom out">&minus;</button>
+            <button class="secondary" style="padding:3px 8px; font-size:11px;" onclick="resetGraphView()" title="Reset zoom, pan, and node positions">Reset Layout</button>
+          </div>
+        </div>
+
+        <svg id="patient-svg" class="pt-svg" viewBox="0 0 760 440"></svg>
+        <div class="small" style="margin:6px 0 8px;">
+          <span class="pill" style="border-color:#38bdf8; color:#bae6fd;">ACTIVE_MED</span>
+          <span class="pill purple">HAS_CONDITION</span>
+          <span class="pill warn">PRIOR_ADE / DDI</span>
+          <span class="pill major">ALLERGIC_TO / ESCALATED</span>
+          <span class="pill safe">SWAP Candidate</span>
+        </div>
+
+        <div id="pt-node-inspector" class="list-item" style="margin-bottom:12px;">
+          <div class="small"><strong>Graph Inspector:</strong> Click any node or relation badge in the graph above to view DrugBank IDs, interaction mechanisms, or escalation triggers.</div>
+        </div>
+
+        <!-- CLINICAL DETAILS SUBTABS -->
+        <div class="tabs" id="center-subtabs">
+          <button class="tab active" data-sub="conflicts" onclick="switchCenterSubtab('conflicts')">Direct Interactions (<span id="cnt-conflicts">0</span>)</button>
+          <button class="tab" data-sub="convergence" onclick="switchCenterSubtab('convergence')">Overlapping Side Effects (<span id="cnt-conv">0</span>)</button>
+          <button class="tab" data-sub="dietary" onclick="switchCenterSubtab('dietary')">Food &amp; Herbal Risks (<span id="cnt-diet">0</span>)</button>
+        </div>
+        <div id="subtab-conflicts" class="subtab-pane active" style="max-height:260px; overflow-y:auto;">
+          <div class="small">Select a patient to view pairwise drug interactions and patient-escalated contraindications.</div>
+        </div>
+        <div id="subtab-convergence" class="subtab-pane" style="max-height:260px; overflow-y:auto;">
+          <div class="small">Side effects triggered by 2 or more drug pairs in the same regimen will appear here.</div>
+        </div>
+        <div id="subtab-dietary" class="subtab-pane" style="max-height:260px; overflow-y:auto;">
+          <div class="small">Dietary &amp; herbal supplement conflicts (Grapefruit, Alcohol, St. John's Wort, Vitamin K, etc.) for active meds will appear here.</div>
+        </div>
+      </div>
+
+      <!-- RIGHT PANE: TREATMENT OPTIMIZER & AI CLINICAL ASSISTANT -->
+      <div class="pane-card">
+        <div class="card-title" style="margin-bottom:4px;">
+          <span>Safer Regimen Optimizer</span>
+          <button class="primary" id="opt-btn" style="padding:7px 13px; font-size:12px;" onclick="runPatientOptimize()">Find Safer Swaps</button>
+        </div>
+        <div class="section-help">Searches same-class FDA-approved alternatives across all medications at once, avoiding allergies and reducing cumulative toxicity.</div>
+
+        <div id="pt-pareto-panel" style="margin-bottom:12px;">
+          <div class="list-item small">Click <strong>Find Safer Swaps</strong> to compute exact 1-swap, 2-swap, and optimal replacement plans for this patient.</div>
+        </div>
+
+        <div style="border-top:1px solid var(--border); padding-top:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:6px; flex-wrap:wrap;">
+            <span style="font-size:13px; font-weight:600;">AI Clinical Assistant</span>
+            <select id="model-select" onchange="CHAT_HISTORY=[]; PT_CHAT_HISTORY=[];" style="width:210px; padding:4px 7px; font-size:11.5px;">
+              <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+              <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
+              <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+            </select>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <span class="small" id="gemini-status-tag">Checking model status...</span>
+            <span class="pill mcp" id="pt-chat-badge">No patient</span>
+          </div>
+          <div class="preset-row" style="margin-bottom:6px;">
+            <button class="preset-btn" style="font-size:11px; padding:4px 8px;" onclick="askPatientSample('Explain the highest-risk escalated interactions for this patient and why they are dangerous.')">Explain Risks</button>
+            <button class="preset-btn" style="font-size:11px; padding:4px 8px;" onclick="askPatientSample('The patient needs pain relief—what happens if we add Tramadol, and what safer swaps should we make?')">Test Adding Tramadol</button>
+            <button class="preset-btn" style="font-size:11px; padding:4px 8px;" onclick="askPatientSample('What foods or herbal supplements should this patient avoid with their current medications?')">Food/Herb Advice</button>
+          </div>
+
+          <div class="pane-chat-log" id="pt-chat-log">
+            <div class="chat-msg chat-bot"><div class="chat-body">Ask clinical questions about the active patient or instruct the assistant to update their meds/conditions. Changes made here automatically update the chart and risk map.</div></div>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <input id="pt-chat-input" type="text" style="flex:1; min-width:180px;" placeholder="Ask about risks, add a drug, or request swaps..." onkeydown="if(event.key==='Enter') sendPatientChat()" />
+            <input id="gemini-key-input" type="password" style="width:140px;" placeholder="Gemini Key (opt)" />
+            <button class="primary" id="pt-chat-btn" style="padding:8px 12px;" onclick="sendPatientChat()">Send</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: DRUG LOOKUP & DISCOVERY TOOLS (STANDALONE SANDBOX) -->
+  <section id="tab-tools" class="tab-pane">
+    <div class="card" style="margin-bottom:14px;">
+      <div class="card-title" style="margin-bottom:4px;">
+        <span>Standalone Drug Lookup &amp; Pharmacological Discovery</span>
+        <button class="secondary" onclick="syncToolsFromPatient()">Copy Active Patient Meds Here</button>
+      </div>
+      <div class="section-help">Use these tools independently of a patient chart to check hidden biological overlap between unrecorded drug pairs, search single-drug class replacements, or explore target-based drug repurposing.</div>
+    </div>
+
+    <div class="grid">
+      <div class="card span-6" style="margin-bottom:0;">
+        <div class="card-title" style="margin-bottom:4px;">
+          <span>Hidden Risk Checker (Unrecorded Drug Pairs)</span>
+          <span class="cq-tag">Open-World ML Scorer</span>
+        </div>
+        <div class="section-help">Even when two drugs have <strong>no recorded interaction</strong> in the database, checks shared metabolic enzymes (CYP) and protein targets to flag potential unrecorded collision risk.</div>
+        <div class="form-row">
+          <div class="field" style="min-width:140px;">
+            <label>First Drug</label>
+            <input id="mech-drug-a" type="text" value="Metformin" placeholder="e.g. Metformin" />
+          </div>
+          <div class="field" style="min-width:140px;">
+            <label>Second Drug</label>
+            <input id="mech-drug-b" type="text" value="Lisinopril" placeholder="e.g. Lisinopril" />
+          </div>
+          <button class="primary" onclick="runMechanisticPair()">Check Biological Overlap</button>
+        </div>
+        <div id="mech-result" class="list-item small" style="margin-top:10px; margin-bottom:0;">Enter any two drug names above to inspect confirmed DDI status or calibrated mechanistic overlap probability.</div>
+      </div>
+
+      <div class="card span-6" style="margin-bottom:0;">
+        <div class="card-title" style="margin-bottom:4px;">
+          <span>Single-Drug Same-Class Replacement Finder</span>
+          <span class="cq-tag">CQ4 Closed-World Guard</span>
+        </div>
+        <div class="section-help">Finds FDA-approved drugs in the same therapeutic class as <strong>Drug to Replace</strong> that have zero conflicts with the rest of the regimen.</div>
+        <div class="form-row">
+          <div class="field" style="min-width:140px;">
+            <label>Drug to Replace</label>
+            <input id="sub-target-input" type="text" value="Amiodarone" />
+          </div>
+          <div class="field">
+            <label>Other Meds to Stay Safe With (comma-separated)</label>
+            <input id="sub-remaining-input" type="text" value="Warfarin, Aspirin, Simvastatin, Omeprazole" />
+          </div>
+          <button class="primary" onclick="runSubstituteTab()">Find Alternatives</button>
+        </div>
+        <div id="substitute-panel" style="margin-top:10px; max-height:240px; overflow-y:auto;"></div>
+      </div>
+
+      <div class="card span-12" style="margin-bottom:0;">
+        <div class="card-title" style="margin-bottom:4px;">
+          <span>Quick Regimen &amp; Food Check (Without Saving a Patient)</span>
+          <span class="cq-tag">CQ1-CQ3 + CQ5</span>
+        </div>
+        <div class="section-help">Test any hypothetical medication list and foods/supplements without creating a patient profile.</div>
+        <div class="preset-row" id="preset-row"><span class="small">Quick Regimen Presets:</span></div>
+        <div class="form-row" style="margin-bottom:10px;">
+          <div class="field">
+            <label>Medications (comma-separated)</label>
+            <input id="audit-drugs-input" type="text" value="Warfarin, Aspirin, Amiodarone, Simvastatin, Omeprazole" />
+          </div>
+          <div class="field">
+            <label>Foods / Herbs to Check (leave blank for all)</label>
+            <input id="diet-foods-input" type="text" value="Grapefruit, Alcohol, St. John's Wort, Vitamin K" />
+          </div>
+          <button class="primary" id="audit-btn" onclick="runStandaloneQuickAudit()">Run Quick Check</button>
+        </div>
+        <div class="split">
+          <div>
+            <div class="small" style="font-weight:600; margin-bottom:6px;">Bottleneck Ranking &amp; Unresolved Check</div>
+            <div id="unresolved-banner"></div>
+            <div id="bottleneck-panel"></div>
+            <div class="small" style="font-weight:600; margin:10px 0 6px;">Pairwise Conflicts</div>
+            <div id="direct-panel" style="max-height:220px; overflow-y:auto;"></div>
+          </div>
+          <div>
+            <div class="small" style="font-weight:600; margin-bottom:6px;">Overlapping Toxicities &amp; Dietary Flags</div>
+            <div id="convergence-panel" style="margin-bottom:10px;"></div>
+            <div id="dietary-panel" style="max-height:220px; overflow-y:auto;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card span-12" style="margin-bottom:0;">
+        <div class="card-title" style="margin-bottom:4px;">
+          <span>Target-Based Drug Repurposing &amp; Enzyme Collisions</span>
+          <span class="cq-tag">CQ6-CQ9</span>
+        </div>
+        <div class="section-help">Discovers existing drugs sharing protein targets with treatments for a disease, then removes candidates that conflict with the regimen.</div>
+        <div class="form-row" style="margin-bottom:10px;">
+          <div class="field" style="max-width:240px;">
+            <label>Target Condition</label>
+            <input id="rep-disease-input" type="text" value="Hypertension" />
+          </div>
+          <div class="field">
+            <label>Current Regimen (for safety filtering &amp; CYP check)</label>
+            <input id="rep-regimen-input" type="text" value="Warfarin, Aspirin, Amiodarone, Simvastatin, Omeprazole" />
+          </div>
+          <div class="field" style="max-width:210px;">
+            <label>Drug for Cross-Class Targets</label>
+            <input id="rep-target-drug-input" type="text" value="Aripiprazole" />
+          </div>
+          <button class="primary" onclick="runRepurposeTab()">Search Candidates</button>
+        </div>
+        <div class="split">
+          <div id="repurpose-panel"></div>
+          <div id="enzyme-target-panel"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: DEVELOPER / MCP INSPECTOR -->
+  <section id="tab-trace" class="tab-pane">
+    <div class="grid">
+      <div class="card span-7" style="margin-bottom:0;">
+        <div class="card-title">
+          <span>Live MCP stdio JSON Trace</span>
+          <span class="cq-tag" id="trace-count-tag">0 calls</span>
+        </div>
+        <div class="section-help">Every clinical action and AI tool call executes a real MCP tool over stdio. Click any call tab below to inspect the raw JSON input &amp; output. Also view FastAPI OpenAPI docs at <a href="/docs" target="_blank" style="color:#7dd3fc;">/docs</a>.</div>
+        <div class="tabs" id="trace-tabs"></div>
+        <pre id="trace-json">Run any action in the workspace to inspect raw MCP stdio JSON payloads.</pre>
+      </div>
+      <div class="card span-5" style="margin-bottom:0;">
+        <div class="card-title">
+          <span>Read-Only Cypher &amp; Gateway Diagnostics</span>
+          <button class="secondary" onclick="checkGatewayHealth()">Check Gateway /health</button>
+        </div>
+        <div id="gw-health-out" class="small" style="margin-bottom:8px;"></div>
+        <div class="preset-row">
+          <button class="preset-btn" onclick="setCypher(this.dataset.c)" data-c="MATCH (d:Drug) WHERE d.status = 'approved' RETURN d.name AS drug, d.degree AS degree ORDER BY degree DESC">Top Degree Drugs</button>
+          <button class="preset-btn" onclick="setCypher(this.dataset.c)" data-c="CREATE (x:Drug {norm_name: 'test'}) RETURN x">Test Write Block</button>
+        </div>
+        <div class="form-row" style="margin-bottom:10px;">
+          <div class="field">
+            <label>Parameterized Read-Only Cypher (against polypharmacy.rl)</label>
+            <input id="cypher-input" type="text" value="MATCH (d:Drug) WHERE d.status = 'approved' RETURN d.name AS drug, d.degree AS degree ORDER BY degree DESC" />
+          </div>
+          <button class="primary" onclick="runCypher()">Execute</button>
+        </div>
+        <pre id="cypher-output">Read-only Cypher console ready (mutations are blocked by Relate).</pre>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- NEW PATIENT MODAL -->
+<div id="new-patient-modal" class="modal-backdrop" onclick="if(event.target===this) closeNewPatientModal()">
+  <div class="modal-box">
+    <div class="card-title" style="margin-bottom:6px;">
+      <span>Create New Patient Profile</span>
+      <button class="secondary" onclick="closeNewPatientModal()">Close</button>
+    </div>
+    <div class="section-help">Provisions an isolated per-patient graph file (<code>data/patients/&lt;id&gt;.rl</code>). Only recognized drugs, conditions, and adverse effects from the knowledge base are persisted.</div>
+
+    <div class="grid-2">
+      <div class="field-group">
+        <label>Patient ID * <span style="text-transform:none; color:var(--muted);">(letters, numbers, _ -)</span></label>
+        <input id="new-pt-id" type="text" placeholder="e.g. pt_elena_01" />
+      </div>
+      <div class="field-group">
+        <label>Patient Display Name</label>
+        <input id="new-pt-name" type="text" placeholder="e.g. Elena R." />
+      </div>
+      <div class="field-group">
+        <label>Age</label>
+        <input id="new-pt-age" type="text" placeholder="e.g. 72" />
+      </div>
+      <div class="field-group">
+        <label>Kidney Function eGFR <span style="text-transform:none; color:var(--muted);">(&lt;60 flags renal risk)</span></label>
+        <input id="new-pt-egfr" type="text" placeholder="e.g. 44" />
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label>Initial Medications <span style="text-transform:none; color:var(--muted);">(optional, comma-separated)</span></label>
+      <input id="new-pt-drugs" type="text" placeholder="e.g. Warfarin, Aspirin, Amiodarone" />
+    </div>
+    <div class="field-group">
+      <label>Medical Conditions <span style="text-transform:none; color:var(--muted);">(optional, comma-separated)</span></label>
+      <input id="new-pt-conds" type="text" placeholder="e.g. Atrial Fibrillation, GI Bleeding" />
+    </div>
+    <div class="grid-2">
+      <div class="field-group">
+        <label>Past Side Effects <span style="text-transform:none; color:var(--muted);">(optional)</span></label>
+        <input id="new-pt-ades" type="text" placeholder="e.g. Bleeding" />
+      </div>
+      <div class="field-group">
+        <label>Drug Allergies <span style="text-transform:none; color:var(--muted);">(optional)</span></label>
+        <input id="new-pt-allergies" type="text" placeholder="e.g. Dofetilide" />
+      </div>
+    </div>
+
+    <div id="new-pt-error" class="small" style="color:#fca5a5; margin-bottom:8px;"></div>
+    <div style="display:flex; justify-content:flex-end; gap:8px;">
+      <button class="secondary" onclick="closeNewPatientModal()">Cancel</button>
+      <button class="primary" onclick="createPatient()">Create Patient Chart</button>
+    </div>
+  </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
+
