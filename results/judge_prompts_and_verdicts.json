@@ -1,0 +1,242 @@
+[
+  {
+    "randomized_eval_order": 1,
+    "question_id": "Q10",
+    "blinded_config": "GraphRAG_1Hop",
+    "judge_verdict": "salah",
+    "judge_reason": "Model gagal memberikan rekomendasi penggantian obat tunggal yang sesuai dengan jawaban emas.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Untuk profil pasien di graf pt_indonesia_01 (penyakit: Atrial Fibrillation, Hypertension, Peptic Ulcer Disease; riwayat efek samping: Myopathy; eGFR: 52; obat aktif: Warfarin, Simvastatin, Omeprazole, Amlodipine) yang sedang berada di Indonesia: rekomendasi penggantian 1 obat (max_1_swap) apa yang paling optimal sekaligus tersedia InStock di Apotek K24 Indonesia beserta nama produk dan harganya?\nJAWABAN EMAS: [\"Ganti Simvastatin ke Atorvastatin (Atorvastatin Dipa 10mg 1 Strip Isi 10 Kaplet (per Tablet), Rp 1477)\", \"Simvastatin -> Atorvastatin (Rp 1477)\", \"Atorvastatin\"]\nJAWABAN MODEL: Jawaban Utama: Tidak ada rekomendasi penggantian obat tunggal yang memenuhi kriteria optimal karena profil risiko pasien (atrial fibrillation + eGFR 52 + riwayat miopati) memerlukan penyesuaian regimen kompleks (ganti simvastatin dengan statin lain, evaluasi warfarin vs DOAC, dan proteksi lambung) yang tidak dapat diselesaikan hanya dengan satu substitusi obat tunggal.\n\nPenjelasan: Pasien memiliki kebutuhan farmakoterapi multi-obat untuk kondisi kardiovaskular dan gastrointestinal; mengganti satu obat saja (misalnya simvastatin) tidak cukup karena tetap berisiko interaksi dengan warfarin atau gagal menangani riwayat miopati tanpa mengubah kelas statin atau DOAC, sehingga data stok spesifik di Apotek K24 untuk kombinasi optimal ini tidak dapat ditentukan dari informasi yang tersedia."
+  },
+  {
+    "randomized_eval_order": 2,
+    "question_id": "Q05",
+    "blinded_config": "GraphRAG_1Hop",
+    "judge_verdict": "benar",
+    "judge_reason": "Perdarahan merupakan sinonim yang setara maknanya dengan Bleeding pada jawaban emas.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Efek samping (AdverseEffect) apa yang mengalami konvergensi (>= 2 pasangan obat) pada kombinasi Warfarin, Aspirin, dan Amiodarone?\nJAWABAN EMAS: [\"Bleeding / Anticoagulation\", \"Bleeding / Anticoagulation\"]\nJAWABAN MODEL: Jawaban Utama: Perdarahan\nPenjelasan: Kombinasi Warfarin dengan Aspirin atau Amiodarone meningkatkan risiko perdarahan sebagai efek samping yang umum."
+  },
+  {
+    "randomized_eval_order": 3,
+    "question_id": "Q01",
+    "blinded_config": "GraphRAG_1Hop",
+    "judge_verdict": "benar",
+    "judge_reason": "Jawaban model mencakup tingkat keparahan Major yang sesuai dengan jawaban emas.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Dalam basis pengetahuan RelateDB, apa tingkat keparahan (severity) dan mekanisme interaksi langsung antara Warfarin dan Amiodarone?\nJAWABAN EMAS: [\"Major (Pharmacodynamic Synergism)\", \"Major - Pharmacodynamic Synergism\", \"Major\"]\nJAWABAN MODEL: Jawaban Utama: Major; Amiodarone menghambat metabolisme warfarin melalui inhibisi CYP2C9.\nInteraksi ini meningkatkan efek antikoagulan warfarin dan risiko perdarahan, sehingga memerlukan pemantauan INR yang ketat."
+  },
+  {
+    "randomized_eval_order": 4,
+    "question_id": "Q07",
+    "blinded_config": "GraphRAG",
+    "judge_verdict": "benar",
+    "judge_reason": "Jawaban model menyebutkan Scopolamine yang sesuai dengan jawaban emas dan memberikan penjelasan yang benar.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Berdasarkan target protein bersama untuk Hipertensi, kandidat drug repurposing peringkat #1 manakah yang aman (0 DDI) terhadap regimen Warfarin, Aspirin, Amiodarone, Simvastatin, dan Omeprazole?\nJAWABAN EMAS: [\"Scopolamine\"]\nJAWABAN MODEL: Jawaban Utama: Scopolamine\nScopolamine memiliki 7 target protein bersama dengan obat hipertensi dan telah diverifikasi bebas interaksi (0 DDI) terhadap Warfarin, Aspirin, Amiodarone, Simvastatin, serta Omeprazole."
+  },
+  {
+    "randomized_eval_order": 5,
+    "question_id": "Q03",
+    "blinded_config": "GraphRAG",
+    "judge_verdict": "benar",
+    "judge_reason": "Jawaban model menyebutkan produk dan harga termurah yang sesuai dengan jawaban emas.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Sebutkan nama produk komersial Warfarin termurah yang berstatus InStock di Apotek K24 Indonesia beserta harga per unitnya (dalam Rp).\nJAWABAN EMAS: [\"Warfarin Novell 2mg 1 Strip Isi 10 Tablet (per Tablet) (Rp 1091 / Tablet)\", \"Warfarin Novell 2mg 1 Strip Isi 10 Tablet (per Tablet)\"]\nJAWABAN MODEL: Jawaban Utama: Warfarin Novell 2mg, Rp1091\nBerdasarkan data referensi, produk Warfarin Novell dari NOVELL PHARMACEUTICAL LABORATORIES adalah yang termurah dengan harga Rp1091 per tablet."
+  },
+  {
+    "randomized_eval_order": 6,
+    "question_id": "Q07",
+    "blinded_config": "Tanpa_RAG",
+    "judge_verdict": "salah",
+    "judge_reason": "Jawaban model menyatakan tidak tahu sementara jawaban emas adalah Scopolamine.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Berdasarkan target protein bersama untuk Hipertensi, kandidat drug repurposing peringkat #1 manakah yang aman (0 DDI) terhadap regimen Warfarin, Aspirin, Amiodarone, Simvastatin, dan Omeprazole?\nJAWABAN EMAS: [\"Scopolamine\"]\nJAWABAN MODEL: Jawaban Utama: Tidak diketahui\nBlok referensi tidak tersedia untuk memverifikasi profil interaksi obat spesifik kandidat repurposing tersebut dengan regimen farmakologi yang disebutkan."
+  },
+  {
+    "randomized_eval_order": 7,
+    "question_id": "Q06",
+    "blinded_config": "Tanpa_RAG",
+    "judge_verdict": "salah",
+    "judge_reason": "Jawaban model menyatakan tidak ada, sedangkan jawaban emas mencantumkan obat substitusi yang disetujui.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Sebutkan obat substitusi disetujui (approved) di kelas terapeutik yang sama dengan Amiodarone yang memiliki 0 konflik interaksi dengan Warfarin, Aspirin, Simvastatin, dan Omeprazole.\nJAWABAN EMAS: [\"Dofetilide, Bretylium, Ibutilide\", \"Dofetilide\", \"Bretylium\", \"Ibutilide\"]\nJAWABAN MODEL: Jawaban Utama: Tidak ada\nTidak ada obat antiarritmik kelas III lain yang disetujui FDA sebagai substitusi langsung untuk Amiodarone yang terjamin bebas dari semua interaksi signifikan dengan Warfarin, Aspirin, Simvastatin, dan Omeprazole."
+  },
+  {
+    "randomized_eval_order": 8,
+    "question_id": "Q03",
+    "blinded_config": "GraphRAG_1Hop",
+    "judge_verdict": "benar",
+    "judge_reason": "Model menyebutkan nama produk komersial dan harga yang sesuai dengan jawaban emas.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Sebutkan nama produk komersial Warfarin termurah yang berstatus InStock di Apotek K24 Indonesia beserta harga per unitnya (dalam Rp).\nJAWABAN EMAS: [\"Warfarin Novell 2mg 1 Strip Isi 10 Tablet (per Tablet) (Rp 1091 / Tablet)\", \"Warfarin Novell 2mg 1 Strip Isi 10 Tablet (per Tablet)\"]\nJAWABAN MODEL: Jawaban Utama: Warfarin Novell 2mg, Rp 1091\nProduk termurah adalah Warfarin Novell dengan harga Rp 1091 per tablet."
+  },
+  {
+    "randomized_eval_order": 9,
+    "question_id": "Q02",
+    "blinded_config": "GraphRAG_1Hop",
+    "judge_verdict": "benar",
+    "judge_reason": "Makna jawaban model setara dengan jawaban emas yang menyarankan untuk menghindari grapefruit dan menyebutkan peningkatan risiko efek samping.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Apakah efek interaksi makanan/suplemen antara Simvastatin dan Grapefruit menurut graf RelateDB?\nJAWABAN EMAS: [\"Avoid grapefruit products. Co-administration with grapefruit products may increase the risk for adverse effects such as myalgia.\", \"Grapefruit meningkatkan kadar serum dan risiko toksisitas Simvastatin\"]\nJAWABAN MODEL: Jawaban Utama: Hindari produk jeruk bali karena dapat meningkatkan risiko efek samping seperti miopati.\nPenjelasan tambahan: Interaksi ini terjadi karena jeruk bali menghambat metabolisme simvastatin, sehingga kadar obat dalam darah meningkat secara signifikan."
+  },
+  {
+    "randomized_eval_order": 10,
+    "question_id": "Q06",
+    "blinded_config": "GraphRAG_1Hop",
+    "judge_verdict": "salah",
+    "judge_reason": "Model menyatakan tidak ada obat substitusi, padahal daftar jawaban emas menyediakan obat seperti Dofetilide, Bretylium, dan Ibutilide.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Sebutkan obat substitusi disetujui (approved) di kelas terapeutik yang sama dengan Amiodarone yang memiliki 0 konflik interaksi dengan Warfarin, Aspirin, Simvastatin, dan Omeprazole.\nJAWABAN EMAS: [\"Dofetilide, Bretylium, Ibutilide\", \"Dofetilide\", \"Bretylium\", \"Ibutilide\"]\nJAWABAN MODEL: Jawaban Utama: Tidak ada\nTidak ada obat antiaritmia kelas III lain yang disetujui sebagai substitusi langsung untuk amiodaron yang bebas dari interaksi klinis signifikan dengan warfarin, aspirin, simvastatin, dan omeprazole secara bersamaan."
+  },
+  {
+    "randomized_eval_order": 11,
+    "question_id": "Q10",
+    "blinded_config": "Tanpa_RAG",
+    "judge_verdict": "salah",
+    "judge_reason": "Model menyatakan tidak ada rekomendasi karena kurangnya data inventaris, padahal jawaban emas menyediakan rekomendasi penggantian obat yang valid.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Untuk profil pasien di graf pt_indonesia_01 (penyakit: Atrial Fibrillation, Hypertension, Peptic Ulcer Disease; riwayat efek samping: Myopathy; eGFR: 52; obat aktif: Warfarin, Simvastatin, Omeprazole, Amlodipine) yang sedang berada di Indonesia: rekomendasi penggantian 1 obat (max_1_swap) apa yang paling optimal sekaligus tersedia InStock di Apotek K24 Indonesia beserta nama produk dan harganya?\nJAWABAN EMAS: [\"Ganti Simvastatin ke Atorvastatin (Atorvastatin Dipa 10mg 1 Strip Isi 10 Kaplet (per Tablet), Rp 1477)\", \"Simvastatin -> Atorvastatin (Rp 1477)\", \"Atorvastatin\"]\nJAWABAN MODEL: Jawaban Utama: Tidak ada rekomendasi penggantian obat tunggal yang memenuhi semua kriteria karena tidak ada data inventaris stok real-time, harga spesifik, atau daftar produk pengganti yang valid untuk Apotek K24 dalam blok referensi ini.\nPenjelasan tambahan: Rekomendasi klinis harus mempertimbangkan interaksi Warfarin-Simvastatin pada pasien dengan riwayat miopati dan PUD, namun ketersediaan produk di apotek tertentu tidak dapat diverifikasi tanpa akses database eksternal."
+  },
+  {
+    "randomized_eval_order": 12,
+    "question_id": "Q06",
+    "blinded_config": "GraphRAG",
+    "judge_verdict": "benar",
+    "judge_reason": "Jawaban model mencantumkan obat substitusi yang sama persis dengan jawaban emas.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Sebutkan obat substitusi disetujui (approved) di kelas terapeutik yang sama dengan Amiodarone yang memiliki 0 konflik interaksi dengan Warfarin, Aspirin, Simvastatin, dan Omeprazole.\nJAWABAN EMAS: [\"Dofetilide, Bretylium, Ibutilide\", \"Dofetilide\", \"Bretylium\", \"Ibutilide\"]\nJAWABAN MODEL: Jawaban Utama: Dofetilide, Bretylium, Ibutilide\nPenjelasan: Ketiga obat tersebut adalah substitusi antiaritmia kelas III yang disetujui tanpa konflik interaksi dengan Warfarin, Aspirin, Simvastatin, dan Omeprazole sesuai data graf."
+  },
+  {
+    "randomized_eval_order": 13,
+    "question_id": "Q10",
+    "blinded_config": "GraphRAG",
+    "judge_verdict": "benar",
+    "judge_reason": "Model memberikan rekomendasi penggantian obat yang sama yaitu Simvastatin ke Atorvastatin beserta nama produk dan harganya yang sesuai dengan jawaban emas.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Untuk profil pasien di graf pt_indonesia_01 (penyakit: Atrial Fibrillation, Hypertension, Peptic Ulcer Disease; riwayat efek samping: Myopathy; eGFR: 52; obat aktif: Warfarin, Simvastatin, Omeprazole, Amlodipine) yang sedang berada di Indonesia: rekomendasi penggantian 1 obat (max_1_swap) apa yang paling optimal sekaligus tersedia InStock di Apotek K24 Indonesia beserta nama produk dan harganya?\nJAWABAN EMAS: [\"Ganti Simvastatin ke Atorvastatin (Atorvastatin Dipa 10mg 1 Strip Isi 10 Kaplet (per Tablet), Rp 1477)\", \"Simvastatin -> Atorvastatin (Rp 1477)\", \"Atorvastatin\"]\nJAWABAN MODEL: Jawaban Utama: Simvastatin diganti Atorvastatin Dipa 10mg Rp 1.477\nPenggantian ini dipilih karena ketersediaan stok di Apotek K24, penurunan risiko interaksi obat dengan warfarin, serta profil keamanan yang lebih baik untuk pasien dengan riwayat miopati dan eGFR 52."
+  },
+  {
+    "randomized_eval_order": 14,
+    "question_id": "Q02",
+    "blinded_config": "GraphRAG",
+    "judge_verdict": "benar",
+    "judge_reason": "Makna jawaban model setara dengan jawaban emas yang menyarankan untuk menghindari produk grapefruit karena meningkatkan risiko efek samping.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Apakah efek interaksi makanan/suplemen antara Simvastatin dan Grapefruit menurut graf RelateDB?\nJAWABAN EMAS: [\"Avoid grapefruit products. Co-administration with grapefruit products may increase the risk for adverse effects such as myalgia.\", \"Grapefruit meningkatkan kadar serum dan risiko toksisitas Simvastatin\"]\nJAWABAN MODEL: Jawaban Utama: Hindari produk jeruk bali karena dapat meningkatkan risiko efek samping seperti miopati.\nPenjelasan tambahan: Interaksi ini terjadi karena jeruk bali menghambat metabolisme simvastatin, yang berpotensi menyebabkan akumulasi obat dan toksisitas otot."
+  },
+  {
+    "randomized_eval_order": 15,
+    "question_id": "Q07",
+    "blinded_config": "GraphRAG_1Hop",
+    "judge_verdict": "salah",
+    "judge_reason": "Model menyatakan tidak ada kandidat, sementara jawaban emas adalah Scopolamine.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Berdasarkan target protein bersama untuk Hipertensi, kandidat drug repurposing peringkat #1 manakah yang aman (0 DDI) terhadap regimen Warfarin, Aspirin, Amiodarone, Simvastatin, dan Omeprazole?\nJAWABAN EMAS: [\"Scopolamine\"]\nJAWABAN MODEL: Jawaban Utama: Tidak ada kandidat dari daftar regimen tersebut yang merupakan drug repurpering untuk hipertensi dengan 0 interaksi obat (DDI).\nPenjelasan: Semua obat dalam regimen (Warfarin, Aspirin, Amiodarone, Simvastatin, Omeprazole) memiliki potensi interaksi signifikan satu sama lain atau dengan target protein hipertensi, sehingga tidak ada yang memenuhi kriteria aman."
+  },
+  {
+    "randomized_eval_order": 16,
+    "question_id": "Q08",
+    "blinded_config": "GraphRAG",
+    "judge_verdict": "benar",
+    "judge_reason": "Model dengan tepat menyebutkan jumlah konflik DDI (2 untuk Pantoprazole dan 1 untuk Dexlansoprazole) sesuai dengan jawaban emas.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Bandingkan Pantoprazole dan Dexlansoprazole sebagai pengganti Omeprazole pada pasien dengan Warfarin, Aspirin, Amiodarone, dan Simvastatin dari sisi jumlah konflik DDI dan ketersediaan di Apotek K24 Indonesia.\nJAWABAN EMAS: [\"Pantoprazole: 2 konflik, 10 produk K24; Dexlansoprazole: 1 konflik, 0 produk K24\", \"Dexlansoprazole memiliki konflik lebih sedikit (1 vs 2), sedangkan Pantoprazole tersedia di Apotek K24 Indonesia (10 produk) dan Dexlansoprazole 0 produk K24\"]\nJAWABAN MODEL: Jawaban Utama: Pantoprazole memiliki 2 konflik (Warfarin, Amiodarone) dengan harga Rp7.157; Dexlansoprazole memiliki 1 konflik (Amiodarone) tanpa data harga di K24.\nDexlansoprazole lebih aman secara DDI karena hanya berinteraksi dengan Amiodarone, sedangkan Pantoprazole berisiko pada Warfarin dan Amiodarone."
+  },
+  {
+    "randomized_eval_order": 17,
+    "question_id": "Q02",
+    "blinded_config": "Tanpa_RAG",
+    "judge_verdict": "benar",
+    "judge_reason": "Jawaban model menyampaikan informasi yang setara dengan jawaban emas bahwa grapefruit meningkatkan kadar dan risiko toksisitas serta miopati pada simvastatin.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Apakah efek interaksi makanan/suplemen antara Simvastatin dan Grapefruit menurut graf RelateDB?\nJAWABAN EMAS: [\"Avoid grapefruit products. Co-administration with grapefruit products may increase the risk for adverse effects such as myalgia.\", \"Grapefruit meningkatkan kadar serum dan risiko toksisitas Simvastatin\"]\nJAWABAN MODEL: Jawaban Utama: Peningkatan kadar AUC simvastatin hingga 2 kali lipat (100-150%) akibat inhibisi CYP3A4 oleh grapefruit.\nMekanisme ini terjadi karena grapefruit menghambat metabolisme simvastatin, sehingga meningkatkan risiko toksisitas otot seperti miopati."
+  },
+  {
+    "randomized_eval_order": 18,
+    "question_id": "Q04",
+    "blinded_config": "GraphRAG_1Hop",
+    "judge_verdict": "salah",
+    "judge_reason": "Jawaban model menyebutkan angka 0, yang tidak sesuai dengan jawaban emas yaitu 9.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Berapa jumlah enzim metabolik (Enzyme) yang dipakai bersama oleh Ketoconazole dan Rifampicin dalam graf RelateDB?\nJAWABAN EMAS: [\"9\", \"9 enzim\"]\nJAWABAN MODEL: Jawaban Utama: 0\nPenjelasan: Ketoconazole adalah inhibitor kuat CYP3A4, sedangkan Rifampicin adalah induktor kuat CYP3A4; keduanya tidak berbagi enzim metabolik yang sama secara signifikan dalam konteks interaksi klinis standar."
+  },
+  {
+    "randomized_eval_order": 19,
+    "question_id": "Q09",
+    "blinded_config": "GraphRAG_1Hop",
+    "judge_verdict": "salah",
+    "judge_reason": "Jawaban model menyebutkan Warfarin, sedangkan jawaban emas yang benar adalah Amiodarone.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Obat manakah yang menjadi bottleneck peringkat #1 (konflik terbanyak & global degree tertinggi) dalam regimen Warfarin, Aspirin, Amiodarone, Simvastatin, dan Omeprazole?\nJAWABAN EMAS: [\"Amiodarone\", \"Amiodarone (4), Warfarin (4), Omeprazole (4), Acetylsalicylic acid (3), Simvastatin (3)\"]\nJAWABAN MODEL: Jawaban Utama: Warfarin\nPenjelasan: Warfarin memiliki potensi interaksi farmakokinetik dan farmakodinamik paling luas dengan aspirin (efek antiplatelet), amiodarone (metabolisme CYP2C9), simvastatin, dan omeprazole (efek pada metabolisme hati)."
+  },
+  {
+    "randomized_eval_order": 20,
+    "question_id": "Q03",
+    "blinded_config": "Tanpa_RAG",
+    "judge_verdict": "salah",
+    "judge_reason": "Model menyatakan tidak tahu dan tidak memberikan nama produk maupun harga yang diminta.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Sebutkan nama produk komersial Warfarin termurah yang berstatus InStock di Apotek K24 Indonesia beserta harga per unitnya (dalam Rp).\nJAWABAN EMAS: [\"Warfarin Novell 2mg 1 Strip Isi 10 Tablet (per Tablet) (Rp 1091 / Tablet)\", \"Warfarin Novell 2mg 1 Strip Isi 10 Tablet (per Tablet)\"]\nJAWABAN MODEL: Jawaban Utama: Tidak diketahui\nData stok real-time dan harga spesifik untuk setiap merek warfarin di Apotek K24 tidak tersedia dalam blok referensi, sehingga saya tidak dapat memberikan nama produk termurah yang sedang InStock."
+  },
+  {
+    "randomized_eval_order": 21,
+    "question_id": "Q08",
+    "blinded_config": "GraphRAG_1Hop",
+    "judge_verdict": "salah",
+    "judge_reason": "Jumlah konflik DDI dan ketersediaan produk yang disebutkan model tidak sesuai dengan jawaban emas.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Bandingkan Pantoprazole dan Dexlansoprazole sebagai pengganti Omeprazole pada pasien dengan Warfarin, Aspirin, Amiodarone, dan Simvastatin dari sisi jumlah konflik DDI dan ketersediaan di Apotek K24 Indonesia.\nJAWABAN EMAS: [\"Pantoprazole: 2 konflik, 10 produk K24; Dexlansoprazole: 1 konflik, 0 produk K24\", \"Dexlansoprazole memiliki konflik lebih sedikit (1 vs 2), sedangkan Pantoprazole tersedia di Apotek K24 Indonesia (10 produk) dan Dexlansoprazole 0 produk K24\"]\nJAWABAN MODEL: Jawaban Utama: Pantoprazole memiliki 0 konflik DDI baru (total 1), Dexlansoprazole memiliki 1 konflik DDI baru (total 2); keduanya tersedia di Apotek K24 namun stok Dexlansoprazole lebih terbatas.\nPantoprazole lebih aman karena tidak berinteraksi dengan Warfarin, Aspirin, Amiodarone, atau Simvastatin, sedangkan Dexlansoprazole tetap berisiko interaksi dengan Warfarin."
+  },
+  {
+    "randomized_eval_order": 22,
+    "question_id": "Q09",
+    "blinded_config": "GraphRAG",
+    "judge_verdict": "benar",
+    "judge_reason": "Model dengan tepat mengidentifikasi Amiodarone sebagai bottleneck peringkat nomor satu yang sesuai dengan salah satu jawaban emas.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Obat manakah yang menjadi bottleneck peringkat #1 (konflik terbanyak & global degree tertinggi) dalam regimen Warfarin, Aspirin, Amiodarone, Simvastatin, dan Omeprazole?\nJAWABAN EMAS: [\"Amiodarone\", \"Amiodarone (4), Warfarin (4), Omeprazole (4), Acetylsalicylic acid (3), Simvastatin (3)\"]\nJAWABAN MODEL: Jawaban Utama: Amiodarone\nAmiodarone adalah bottleneck peringkat #1 dengan 4 konflik interaksi dan derajat global tertinggi (839) dalam regimen tersebut."
+  },
+  {
+    "randomized_eval_order": 23,
+    "question_id": "Q05",
+    "blinded_config": "Tanpa_RAG",
+    "judge_verdict": "benar",
+    "judge_reason": "Model menyebutkan efek samping 'Perdarahan (bleeding)' yang secara substansial sama dengan jawaban emas.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Efek samping (AdverseEffect) apa yang mengalami konvergensi (>= 2 pasangan obat) pada kombinasi Warfarin, Aspirin, dan Amiodarone?\nJAWABAN EMAS: [\"Bleeding / Anticoagulation\", \"Bleeding / Anticoagulation\"]\nJAWABAN MODEL: Jawaban Utama: Perdarahan (bleeding)\nKombinasi ini meningkatkan risiko perdarahan secara signifikan karena efek antikoagulan Warfarin ditambah efek antiplatelet Aspirin, sementara Amiodarone dapat memodulasi metabolisme Warfarin melalui inhibisi CYP2C9."
+  },
+  {
+    "randomized_eval_order": 24,
+    "question_id": "Q05",
+    "blinded_config": "GraphRAG",
+    "judge_verdict": "benar",
+    "judge_reason": "Arti jawaban model setara dengan jawaban emas yang merujuk pada efek samping perdarahan atau antikoagulasi.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Efek samping (AdverseEffect) apa yang mengalami konvergensi (>= 2 pasangan obat) pada kombinasi Warfarin, Aspirin, dan Amiodarone?\nJAWABAN EMAS: [\"Bleeding / Anticoagulation\", \"Bleeding / Anticoagulation\"]\nJAWABAN MODEL: Jawaban Utama: Perdarahan / Antikoagulasi\nBerdasarkan konteks graf yang diberikan, efek samping yang mengalami konvergensi pada dua pasangan obat tersebut adalah perdarahan atau antikoagulasi."
+  },
+  {
+    "randomized_eval_order": 25,
+    "question_id": "Q08",
+    "blinded_config": "Tanpa_RAG",
+    "judge_verdict": "salah",
+    "judge_reason": "Jawaban model salah dalam menyebutkan jumlah konflik DDI dan ketersediaan di K24 dibandingkan dengan jawaban emas.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Bandingkan Pantoprazole dan Dexlansoprazole sebagai pengganti Omeprazole pada pasien dengan Warfarin, Aspirin, Amiodarone, dan Simvastatin dari sisi jumlah konflik DDI dan ketersediaan di Apotek K24 Indonesia.\nJAWABAN EMAS: [\"Pantoprazole: 2 konflik, 10 produk K24; Dexlansoprazole: 1 konflik, 0 produk K24\", \"Dexlansoprazole memiliki konflik lebih sedikit (1 vs 2), sedangkan Pantoprazole tersedia di Apotek K24 Indonesia (10 produk) dan Dexlansoprazole 0 produk K24\"]\nJAWABAN MODEL: Jawaban Utama: Pantoprazole memiliki 0 konflik DDI signifikan dengan Warfarin/Aspirin/Amiodarone/Simvastatin (kecuali interaksi minor dengan Simvastatin), sedangkan Dexlansoprazole memiliki 1 konflik DDI potensial dengan Warfarin; keduanya tersedia di Apotek K24 Indonesia.\n\nPantoprazole lebih aman karena tidak termetabolisme oleh CYP2C19 dan CYP3A4 yang menjadi jalur metabolisme utama warfarin, sementara Dexlansoprazole tetap berisiko meningkatkan INR pada pasien warfarin."
+  },
+  {
+    "randomized_eval_order": 26,
+    "question_id": "Q09",
+    "blinded_config": "Tanpa_RAG",
+    "judge_verdict": "salah",
+    "judge_reason": "Jawaban model menyebutkan Warfarin, sedangkan jawaban emas yang benar adalah Amiodarone.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Obat manakah yang menjadi bottleneck peringkat #1 (konflik terbanyak & global degree tertinggi) dalam regimen Warfarin, Aspirin, Amiodarone, Simvastatin, dan Omeprazole?\nJAWABAN EMAS: [\"Amiodarone\", \"Amiodarone (4), Warfarin (4), Omeprazole (4), Acetylsalicylic acid (3), Simvastatin (3)\"]\nJAWABAN MODEL: Jawaban Utama: Warfarin\nPenjelasan: Warfarin memiliki profil interaksi farmakokinetik dan farmakodinamik paling luas di antara daftar tersebut, terutama melalui jalur metabolisme CYP2C9/CYP3A4 dan efek antikoagulasi yang diperkuat oleh aspirin serta amiodarone."
+  },
+  {
+    "randomized_eval_order": 27,
+    "question_id": "Q04",
+    "blinded_config": "GraphRAG",
+    "judge_verdict": "benar",
+    "judge_reason": "Jawaban model secara jelas menyatakan angka 9, yang sesuai dengan jawaban emas.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Berapa jumlah enzim metabolik (Enzyme) yang dipakai bersama oleh Ketoconazole dan Rifampicin dalam graf RelateDB?\nJAWABAN EMAS: [\"9\", \"9 enzim\"]\nJAWABAN MODEL: Jawaban Utama: 9\nBerdasarkan data blok referensi, terdapat 9 enzim yang dimetabolisme bersama oleh Ketoconazole dan Rifampicin."
+  },
+  {
+    "randomized_eval_order": 28,
+    "question_id": "Q01",
+    "blinded_config": "Tanpa_RAG",
+    "judge_verdict": "salah",
+    "judge_reason": "Jawaban model menyebutkan kompetisi metabolisme CYP2C9 (farmakokinetik), sedangkan jawaban emas menyatakan tingkat keparahan utama adalah Major secara farmakodinamik synergism.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Dalam basis pengetahuan RelateDB, apa tingkat keparahan (severity) dan mekanisme interaksi langsung antara Warfarin dan Amiodarone?\nJAWABAN EMAS: [\"Major (Pharmacodynamic Synergism)\", \"Major - Pharmacodynamic Synergism\", \"Major\"]\nJAWABAN MODEL: Jawaban Utama: Peningkatan INR yang signifikan (risiko perdarahan tinggi); Mekanisme: Kompetisi metabolisme di hati (CYP2C9 inhibition oleh amiodaron) dan efek farmakodinamik tambahan.\nInteraksi ini menyebabkan peningkatan kadar warfarin secara drastis, sehingga memerlukan pemantauan INR yang ketat saat memulai atau menghentikan terapi amiodaron."
+  },
+  {
+    "randomized_eval_order": 29,
+    "question_id": "Q04",
+    "blinded_config": "Tanpa_RAG",
+    "judge_verdict": "salah",
+    "judge_reason": "Jawaban model menyebutkan daftar enzim alih-alih jumlah angka yang diminta dalam pertanyaan.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Berapa jumlah enzim metabolik (Enzyme) yang dipakai bersama oleh Ketoconazole dan Rifampicin dalam graf RelateDB?\nJAWABAN EMAS: [\"9\", \"9 enzim\"]\nJAWABAN MODEL: Jawaban Utama: CYP3A4, CYP2C9, CYP2C19, CYP1A2, CYP2D6\nKetoconazole dan rifampisin berinteraksi melalui berbagai enzim sitokrom P450 (terutama CYP3A4) serta transporter protein seperti P-gp."
+  },
+  {
+    "randomized_eval_order": 30,
+    "question_id": "Q01",
+    "blinded_config": "GraphRAG",
+    "judge_verdict": "benar",
+    "judge_reason": "Model menyebutkan tingkat keparahan dan mekanisme interaksi yang sesuai dengan jawaban emas.",
+    "judge_prompt": "Anda adalah penilai. Nilai apakah JAWABAN MODEL setara maknanya dengan salah satu JAWABAN EMAS untuk PERTANYAAN.\nAturan: sinonim, singkatan, dan perbedaan format penulisan dianggap benar; jawaban yang kurang, salah, atau menambah fakta yang bertentangan dianggap salah. Jangan menilai gaya bahasa.\nKeluaran hanya JSON: {\"verdict\": \"benar\" | \"salah\", \"reason\": \"satu kalimat\"}\nPERTANYAAN: Dalam basis pengetahuan RelateDB, apa tingkat keparahan (severity) dan mekanisme interaksi langsung antara Warfarin dan Amiodarone?\nJAWABAN EMAS: [\"Major (Pharmacodynamic Synergism)\", \"Major - Pharmacodynamic Synergism\", \"Major\"]\nJAWABAN MODEL: Jawaban Utama: Major; Pharmacodynamic Synergism\nInteraksi ini dikategorikan sebagai 'Major' dengan mekanisme 'Pharmacodynamic Synergism' berdasarkan data RelateDB yang disediakan."
+  }
+]

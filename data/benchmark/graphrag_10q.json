@@ -1,0 +1,169 @@
+{
+  "seed": 42,
+  "questions": [
+    {
+      "id": "Q01",
+      "scenario_type": "Fakta 1-hop",
+      "question": "Dalam basis pengetahuan RelateDB, apa tingkat keparahan (severity) dan mekanisme interaksi langsung antara Warfarin dan Amiodarone?",
+      "gold_answers": [
+        "Major (Pharmacodynamic Synergism)",
+        "Major - Pharmacodynamic Synergism",
+        "Major"
+      ],
+      "entities": [
+        "warfarin",
+        "amiodarone"
+      ],
+      "context_1hop": "Drug: Warfarin; Drug: Amiodarone; InteractionEvent(severity=Major, description=Warfarin may increase the anticoagulant activities of Amiodarone.)",
+      "context_full": "(Warfarin)-[:PARTICIPATES_IN]->(InteractionEvent {severity: 'Major', description: 'Warfarin may increase the anticoagulant activities of Amiodarone.'})<-[:PARTICIPATES_IN]-(Amiodarone); Mechanism: ['Pharmacodynamic Synergism']"
+    },
+    {
+      "id": "Q02",
+      "scenario_type": "Fakta 1-hop",
+      "question": "Apakah efek interaksi makanan/suplemen antara Simvastatin dan Grapefruit menurut graf RelateDB?",
+      "gold_answers": [
+        "Avoid grapefruit products. Co-administration with grapefruit products may increase the risk for adverse effects such as myalgia.",
+        "Grapefruit meningkatkan kadar serum dan risiko toksisitas Simvastatin"
+      ],
+      "entities": [
+        "simvastatin"
+      ],
+      "context_1hop": "(Simvastatin)-[:INTERACTS_WITH_FOOD {description: 'Avoid grapefruit products. Co-administration with grapefruit products may increase the risk for adverse effects such as myalgia.'}]->(Grapefruit)",
+      "context_full": "(Simvastatin)-[:INTERACTS_WITH_FOOD {description: 'Avoid grapefruit products. Co-administration with grapefruit products may increase the risk for adverse effects such as myalgia.'}]->(FoodOrSupplement: Grapefruit)"
+    },
+    {
+      "id": "Q03",
+      "scenario_type": "Fakta 1-hop",
+      "question": "Sebutkan nama produk komersial Warfarin termurah yang berstatus InStock di Apotek K24 Indonesia beserta harga per unitnya (dalam Rp).",
+      "gold_answers": [
+        "Warfarin Novell 2mg 1 Strip Isi 10 Tablet (per Tablet) (Rp 1091 / Tablet)",
+        "Warfarin Novell 2mg 1 Strip Isi 10 Tablet (per Tablet)"
+      ],
+      "entities": [
+        "warfarin"
+      ],
+      "context_1hop": "LocalProducts for Warfarin: Warfarin Novell 2mg 1 Strip Isi 10 Tablet (per Tablet) [Rp 1091/Tablet, NOVELL PHARMACEUTICAL LABORATORIES]; Warfarin Pratapa Nirmala 2mg 1 Strip Isi 10 Tablet (per Tablet) [Rp 1774/Tablet, Pratapa Nirmala]",
+      "context_full": "K24 LocalProduct->Drug(Warfarin): Warfarin Novell 2mg 1 Strip Isi 10 Tablet (per Tablet) | price_idr=1091 | unit=Tablet | brand=NOVELL PHARMACEUTICAL LABORATORIES; Warfarin Pratapa Nirmala 2mg 1 Strip Isi 10 Tablet (per Tablet) | price_idr=1774 | unit=Tablet | brand=Pratapa Nirmala"
+    },
+    {
+      "id": "Q04",
+      "scenario_type": "Multi-hop (2-hop)",
+      "question": "Berapa jumlah enzim metabolik (Enzyme) yang dipakai bersama oleh Ketoconazole dan Rifampicin dalam graf RelateDB?",
+      "gold_answers": [
+        "9",
+        "9 enzim"
+      ],
+      "entities": [
+        "ketoconazole",
+        "rifampicin"
+      ],
+      "context_1hop": "Ketoconazole & Rifampicin are both Drug nodes in polypharmacy.rl (1-hop DDI exists).",
+      "context_full": "(Ketoconazole)-[:METABOLIZED_BY]->(Enzyme)<-[:METABOLIZED_BY]-(Rifampicin): shared_count=9, enzyme_ids=['BE0002433', 'BE0002793', 'BE0002638', 'BE0002362', 'BE0003541', 'BE0003336', 'BE0003549', 'BE0002887', 'BE0003536']"
+    },
+    {
+      "id": "Q05",
+      "scenario_type": "Multi-hop (2-hop)",
+      "question": "Efek samping (AdverseEffect) apa yang mengalami konvergensi (>= 2 pasangan obat) pada kombinasi Warfarin, Aspirin, dan Amiodarone?",
+      "gold_answers": [
+        "Bleeding / Anticoagulation",
+        "Bleeding / Anticoagulation"
+      ],
+      "entities": [
+        "warfarin",
+        "acetylsalicylic acid",
+        "amiodarone"
+      ],
+      "context_1hop": "Direct 1-hop pairs: Warfarin+Aspirin, Warfarin+Amiodarone, Aspirin+Amiodarone.",
+      "context_full": "2-hop Toxicity Convergence (>=2 pairs): Bleeding / Anticoagulation (2 pairs: ['Acetylsalicylic acid + Warfarin', 'Amiodarone + Warfarin'])"
+    },
+    {
+      "id": "Q06",
+      "scenario_type": "Multi-hop (2-hop)",
+      "question": "Sebutkan obat substitusi disetujui (approved) di kelas terapeutik yang sama dengan Amiodarone yang memiliki 0 konflik interaksi dengan Warfarin, Aspirin, Simvastatin, dan Omeprazole.",
+      "gold_answers": [
+        "Dofetilide, Bretylium, Ibutilide",
+        "Dofetilide",
+        "Bretylium",
+        "Ibutilide"
+      ],
+      "entities": [
+        "amiodarone",
+        "warfarin",
+        "acetylsalicylic acid",
+        "simvastatin",
+        "omeprazole"
+      ],
+      "context_1hop": "Amiodarone belongs to Antiarrhythmics, class III.",
+      "context_full": "CQ4 0-conflict approved substitutes for Amiodarone: Dofetilide (degree=267, class=['Antiarrhythmics, class III']); Bretylium (degree=242, class=['Antiarrhythmics, class III']); Ibutilide (degree=159, class=['Antiarrhythmics, class III'])"
+    },
+    {
+      "id": "Q07",
+      "scenario_type": "Multi-hop (3+ hop)",
+      "question": "Berdasarkan target protein bersama untuk Hipertensi, kandidat drug repurposing peringkat #1 manakah yang aman (0 DDI) terhadap regimen Warfarin, Aspirin, Amiodarone, Simvastatin, dan Omeprazole?",
+      "gold_answers": [
+        "Scopolamine"
+      ],
+      "entities": [
+        "warfarin",
+        "acetylsalicylic acid",
+        "amiodarone",
+        "simvastatin",
+        "omeprazole"
+      ],
+      "context_1hop": "Disease: Hypertension. Regimen: Warfarin, Aspirin, Amiodarone, Simvastatin, Omeprazole.",
+      "context_full": "3-hop Hypertension Drug Repurposing (every candidate below has verified 0 DDI against Warfarin, Aspirin, Amiodarone, Simvastatin, and Omeprazole): #1 Scopolamine (shared_targets=7, deg=362, bridged_from_hypertension_drugs=['Nicardipine', 'Mecamylamine']); #2 Glycopyrronium (shared_targets=5, deg=115, bridged_from_hypertension_drugs=['Nicardipine']); #3 Procyclidine (shared_targets=4, deg=109, bridged_from_hypertension_drugs=['Nicardipine']); #4 Trifluoperazine (shared_targets=3, deg=404, bridged_from_hypertension_drugs=['Nicardipine', 'Doxazosin', 'Clonidine']); #5 Phenylephrine (shared_targets=3, deg=88, bridged_from_hypertension_drugs=['Nicardipine', 'Doxazosin', 'Clonidine'])"
+    },
+    {
+      "id": "Q08",
+      "scenario_type": "Perbandingan dua entitas",
+      "question": "Bandingkan Pantoprazole dan Dexlansoprazole sebagai pengganti Omeprazole pada pasien dengan Warfarin, Aspirin, Amiodarone, dan Simvastatin dari sisi jumlah konflik DDI dan ketersediaan di Apotek K24 Indonesia.",
+      "gold_answers": [
+        "Pantoprazole: 2 konflik, 10 produk K24; Dexlansoprazole: 1 konflik, 0 produk K24",
+        "Dexlansoprazole memiliki konflik lebih sedikit (1 vs 2), sedangkan Pantoprazole tersedia di Apotek K24 Indonesia (10 produk) dan Dexlansoprazole 0 produk K24"
+      ],
+      "entities": [
+        "pantoprazole",
+        "dexlansoprazole"
+      ],
+      "context_1hop": "Both Pantoprazole and Dexlansoprazole belong to Proton pump inhibitors.",
+      "context_full": "Comparison (audited strictly against ['Warfarin', 'Acetylsalicylic acid', 'Amiodarone', 'Simvastatin']): Pantoprazole: regimen_conflicts=2 (conflicts_with=['Warfarin', 'Amiodarone'], verified_no_conflict_with=['Acetylsalicylic acid', 'Simvastatin']), k24_products=10, lowest_price_idr=7157; Dexlansoprazole: regimen_conflicts=1 (conflicts_with=['Amiodarone'], verified_no_conflict_with=['Warfarin', 'Acetylsalicylic acid', 'Simvastatin']), k24_products=0, lowest_price_idr=None"
+    },
+    {
+      "id": "Q09",
+      "scenario_type": "Daftar / agregasi banyak entitas",
+      "question": "Obat manakah yang menjadi bottleneck peringkat #1 (konflik terbanyak & global degree tertinggi) dalam regimen Warfarin, Aspirin, Amiodarone, Simvastatin, dan Omeprazole?",
+      "gold_answers": [
+        "Amiodarone",
+        "Amiodarone (4), Warfarin (4), Omeprazole (4), Acetylsalicylic acid (3), Simvastatin (3)"
+      ],
+      "entities": [
+        "warfarin",
+        "acetylsalicylic acid",
+        "amiodarone",
+        "simvastatin",
+        "omeprazole"
+      ],
+      "context_1hop": "Regimen drugs: Warfarin, Acetylsalicylic acid, Amiodarone, Simvastatin, Omeprazole.",
+      "context_full": "CQ3 Bottleneck Ranking: #1 Amiodarone (conflicts=4, global_degree=839); #2 Warfarin (conflicts=4, global_degree=520); #3 Omeprazole (conflicts=4, global_degree=393); #4 Acetylsalicylic acid (conflicts=3, global_degree=425); #5 Simvastatin (conflicts=3, global_degree=407)"
+    },
+    {
+      "id": "Q10",
+      "scenario_type": "Pertanyaan dengan kendala",
+      "question": "Untuk profil pasien di graf pt_indonesia_01 (penyakit: Atrial Fibrillation, Hypertension, Peptic Ulcer Disease; riwayat efek samping: Myopathy; eGFR: 52; obat aktif: Warfarin, Simvastatin, Omeprazole, Amlodipine) yang sedang berada di Indonesia: rekomendasi penggantian 1 obat (max_1_swap) apa yang paling optimal sekaligus tersedia InStock di Apotek K24 Indonesia beserta nama produk dan harganya?",
+      "gold_answers": [
+        "Ganti Simvastatin ke Atorvastatin (Atorvastatin Dipa 10mg 1 Strip Isi 10 Kaplet (per Tablet), Rp 1477)",
+        "Simvastatin -> Atorvastatin (Rp 1477)",
+        "Atorvastatin"
+      ],
+      "entities": [
+        "warfarin",
+        "simvastatin",
+        "omeprazole",
+        "amlodipine",
+        "atorvastatin"
+      ],
+      "context_1hop": "Portable Patient Graph pt_indonesia_01: drugs=['amlodipine', 'omeprazole', 'simvastatin', 'warfarin'], conditions=['atrial fibrillation', 'hypertension', 'peptic ulcer disease'], prior_ADE=['Myopathy / Rhabdomyolysis'], egfr=52.0, location=Indonesia.",
+      "context_full": "Portable Patient Graph (pt_indonesia_01.rl): drugs=['amlodipine', 'omeprazole', 'simvastatin', 'warfarin']; conditions=['atrial fibrillation', 'hypertension', 'peptic ulcer disease']; prior_ADE=['Myopathy / Rhabdomyolysis']; egfr=52.0; baseline_conflicts=4 (baseline_objective=58.5) | Formulary-Agnostic/Abroad max_1_swap (no country filter): Omeprazole -> Dexlansoprazole (k24_available=False, NOT sold at Apotek K24 Indonesia) | Active Country Layer=Indonesia (Apotek K24) max_1_swap: Simvastatin -> Atorvastatin (risk_reduction=45.1%, k24_available=True, k24_product='Atorvastatin Dipa 10mg 1 Strip Isi 10 Kaplet (per Tablet)', lowest_price_idr=1477, availability=InStock, reason='Lowered pairwise DDI / convergence / enzyme load')"
+    }
+  ]
+}
