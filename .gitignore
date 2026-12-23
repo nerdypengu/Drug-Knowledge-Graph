@@ -8,11 +8,18 @@ __pycache__/
 # Environment
 .env
 
-# Raw and intermediate dataset dumps (keep data/polypharmacy.rl and data/benchmark/ tracked)
-Dataset/
+# Raw and intermediate dataset dumps (keep compiled .rl stores, K24 scrape, and starter patients tracked)
+Dataset/*
+!Dataset/Raw/
+Dataset/Raw/*
+!Dataset/Raw/k24klik_products.jsonl
+!Dataset/Raw/k24klik_products.csv
 data/raw/
 data/processed/
-data/patients/
+data/patients/*
+!data/patients/demo_cardio_nsaid.rl
+!data/patients/pt_indonesia_01.rl
+*.wal
 
 # Frontend build artifacts
 frontend/node_modules/
