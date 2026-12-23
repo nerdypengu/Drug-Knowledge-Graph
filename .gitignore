@@ -24,3 +24,11 @@ data/patients/*
 # Frontend build artifacts
 frontend/node_modules/
 
+# Local agent rules & skills (do not commit/push)
+.agent/
+.agents/
+.licenses/
+
+# Local report drafts and Word submissions
+docs/laporan/
+
