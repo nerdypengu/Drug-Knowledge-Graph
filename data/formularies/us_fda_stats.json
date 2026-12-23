@@ -1,0 +1,11 @@
+{
+  "country": "US",
+  "source": "openFDA Drugs@FDA",
+  "applications_scanned": 29537,
+  "products_scanned": 52166,
+  "active_us_marketed_products": 27023,
+  "matched_drugbank_drugs": 375,
+  "ingested_country_product_links": 14610,
+  "out_db_path": "D:\\Tugas Kuliah\\S2\\Graf\\RelateDB\\data\\formularies\\us_fda.rl",
+  "db_size_mb": 20.21
+}
