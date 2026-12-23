@@ -147,6 +147,8 @@ class FederatedPatientContext:
     display_name: str
     age: int | None
     egfr: float | None
+    doctor_id: str | None
+    doctor_name: str | None
     active_drugs: list[dict[str, Any]]
     active_drug_norms: list[str]
     conditions: list[dict[str, Any]]
@@ -471,11 +473,14 @@ class PatientGraphManager:
                         "display_name": ctx.display_name,
                         "age": ctx.age,
                         "egfr": ctx.egfr,
+                        "doctor_id": ctx.doctor_id,
+                        "doctor_name": ctx.doctor_name,
                         "active_drug_count": len(ctx.active_drugs),
                         "condition_count": len(ctx.conditions),
                         "prior_ade_count": len(ctx.prior_adverse_effects),
                         "allergy_count": len(ctx.allergies),
                         "active_drugs": [d["name"] for d in ctx.active_drugs],
+                        "conditions": [c["name"] for c in ctx.conditions],
                     }
                 )
             except Exception:
@@ -488,6 +493,8 @@ class PatientGraphManager:
         display_name: str | None = None,
         age: int | None = None,
         egfr: float | None = None,
+        doctor_id: str | None = None,
+        doctor_name: str | None = None,
     ) -> dict[str, Any]:
         """Create or load data/patients/{patient_id}.rl and return its longitudinal state."""
         pid = sanitize_patient_id(patient_id)
@@ -510,6 +517,8 @@ class PatientGraphManager:
                         display_name: $name,
                         age: $age,
                         egfr: $egfr,
+                        doctor_id: $doc_id,
+                        doctor_name: $doc_name,
                         created_at: $ts,
                         updated_at: $ts
                     })
@@ -519,6 +528,8 @@ class PatientGraphManager:
                         "name": (display_name or pid).strip(),
                         "age": age,
                         "egfr": egfr,
+                        "doc_id": (doctor_id or "").strip() or None,
+                        "doc_name": (doctor_name or "").strip() or None,
                         "ts": now,
                     },
                 )
@@ -534,6 +545,12 @@ class PatientGraphManager:
                 if egfr is not None:
                     set_clauses.append("p.egfr = $egfr")
                     updates["egfr"] = float(egfr)
+                if doctor_id is not None and doctor_id.strip():
+                    set_clauses.append("p.doctor_id = $doc_id")
+                    updates["doc_id"] = doctor_id.strip()
+                if doctor_name is not None and doctor_name.strip():
+                    set_clauses.append("p.doctor_name = $doc_name")
+                    updates["doc_name"] = doctor_name.strip()
                 conn.execute(
                     f"MATCH (p:Patient {{patient_id: $pid}}) SET {', '.join(set_clauses)}",
                     updates,
@@ -557,15 +574,22 @@ class PatientGraphManager:
         egfr: float | None = None,
         age: int | None = None,
         turn: int = 1,
+        drug_reason: str | None = None,
+        doctor_id: str | None = None,
+        doctor_name: str | None = None,
     ) -> dict[str, Any]:
         """Ground free-text clinical updates against polypharmacy.rl and commit to patient store."""
         pid = sanitize_patient_id(patient_id)
         if not self.patient_db_path(pid).exists():
-            self.create_or_load_patient(pid, age=age, egfr=egfr)
+            self.create_or_load_patient(
+                pid, age=age, egfr=egfr, doctor_id=doctor_id, doctor_name=doctor_name
+            )
 
         # Parse structured vs plain string items
         add_drug_names: list[str] = []
         add_drug_doses: dict[str, str] = {}
+        add_drug_reasons: dict[str, str] = {}
+        default_reason = str(drug_reason or "").strip()
         for item in add_drugs or []:
             if isinstance(item, dict):
                 nm = str(item.get("name") or item.get("drug") or "").strip()
@@ -573,10 +597,15 @@ class PatientGraphManager:
                     add_drug_names.append(nm)
                     if item.get("dose"):
                         add_drug_doses[normalize_text(nm)] = str(item["dose"]).strip()
+                    rsn = str(item.get("reason") or default_reason).strip()
+                    if rsn:
+                        add_drug_reasons[normalize_text(nm)] = rsn
             else:
                 nm = str(item).strip()
                 if nm:
                     add_drug_names.append(nm)
+                    if default_reason:
+                        add_drug_reasons[normalize_text(nm)] = default_reason
 
         remove_drug_names = [str(x).strip() for x in (remove_drugs or []) if str(x).strip()]
         cond_names = [str(x).strip() for x in (conditions or []) if str(x).strip()]
@@ -641,6 +670,12 @@ class PatientGraphManager:
             if age is not None:
                 sets.append("p.age = $age")
                 scalar_updates["age"] = int(age)
+            if doctor_id is not None and doctor_id.strip():
+                sets.append("p.doctor_id = $doc_id")
+                scalar_updates["doc_id"] = doctor_id.strip()
+            if doctor_name is not None and doctor_name.strip():
+                sets.append("p.doctor_name = $doc_name")
+                scalar_updates["doc_name"] = doctor_name.strip()
             conn.execute(
                 f"MATCH (p:Patient {{patient_id: $pid}}) SET {', '.join(sets)}",
                 scalar_updates,
@@ -682,6 +717,7 @@ class PatientGraphManager:
                         "drugbank_id": str(d["drugbank_id"]),
                         "name": str(d["name"]),
                         "dose": add_drug_doses.get(normalize_text(str(d["input_name"])), "standard"),
+                        "reason": add_drug_reasons.get(normalize_text(str(d["input_name"])), ""),
                         "ts": now,
                         "turn": int(turn),
                     }
@@ -694,7 +730,10 @@ class PatientGraphManager:
                     MERGE (d:DrugRef {norm_name: r.norm_name})
                     SET d.drugbank_id = r.drugbank_id, d.name = r.name
                     MERGE (p)-[rel:ACTIVE_MED]->(d)
-                    SET rel.dose = r.dose, rel.started_at = coalesce(rel.started_at, r.ts), rel.turn_added = r.turn
+                    SET rel.dose = r.dose,
+                        rel.reason = CASE WHEN r.reason <> '' THEN r.reason ELSE coalesce(rel.reason, '') END,
+                        rel.started_at = coalesce(rel.started_at, r.ts),
+                        rel.turn_added = r.turn
                     """,
                     {"pid": pid, "rows": med_rows},
                 )
@@ -854,7 +893,8 @@ class PatientGraphManager:
                 """
                 MATCH (p:Patient {patient_id: $pid})
                 RETURN p.patient_id AS patient_id, p.display_name AS display_name,
-                       p.age AS age, p.egfr AS egfr
+                       p.age AS age, p.egfr AS egfr,
+                       p.doctor_id AS doctor_id, p.doctor_name AS doctor_name
                 LIMIT 1
                 """,
                 {"pid": pid},
@@ -869,7 +909,7 @@ class PatientGraphManager:
                     """
                     MATCH (p:Patient {patient_id: $pid})-[rel:ACTIVE_MED]->(d:DrugRef)
                     RETURN d.norm_name AS norm_name, d.drugbank_id AS drugbank_id, d.name AS name,
-                           rel.dose AS dose, rel.turn_added AS turn_added
+                           rel.dose AS dose, rel.reason AS reason, rel.turn_added AS turn_added
                     ORDER BY d.name
                     """,
                     {"pid": pid},
@@ -933,6 +973,8 @@ class PatientGraphManager:
             display_name=str(p.get("display_name") or pid),
             age=p.get("age"),
             egfr=p.get("egfr"),
+            doctor_id=(str(p["doctor_id"]) if p.get("doctor_id") else None),
+            doctor_name=(str(p["doctor_name"]) if p.get("doctor_name") else None),
             active_drugs=meds,
             active_drug_norms=[str(m["norm_name"]) for m in meds],
             conditions=conds,
@@ -1024,12 +1066,15 @@ class PatientGraphManager:
         for m in ctx.active_drugs:
             nid = f"drug:{m['norm_name']}"
             nodes.append({"id": nid, "label": m["name"], "kind": "DrugRef", "meta": m})
+            rsn = str(m.get("reason") or "").strip()
+            edge_lbl = f"{m.get('dose') or 'active'} | {rsn}" if rsn else (m.get("dose") or "active")
             edges.append(
                 {
                     "source": f"patient:{ctx.patient_id}",
                     "target": nid,
                     "type": "ACTIVE_MED",
-                    "label": m.get("dose") or "active",
+                    "label": edge_lbl,
+                    "meta": m,
                 }
             )
 
@@ -1111,5 +1156,156 @@ class PatientGraphManager:
             "edges": edges,
             "conflicts": conflicts,
             "latest_audit": ctx.latest_audit,
+        }
+
+    def get_drug_knowledge_subgraph(
+        self,
+        drug_name: str,
+        country: str = "ID",
+        patient_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Return pharmacology details, commercial products, and connected KG nodes/edges for any Drug."""
+        from formulary_manager import lookup_country_products, normalize_country
+
+        grounded = self.ground_clinical_entities(drugs=[drug_name])
+        resolved = grounded["grounded"]["drugs"]
+        if not resolved:
+            raise ValueError(f"Drug {drug_name!r} not found in RelateDB knowledge graph.")
+        d_info = resolved[0]
+        d_norm = str(d_info["norm_name"])
+        d_display = str(d_info["name"])
+
+        with self._open_kb_readonly() as kb:
+            cats = [
+                str(r["name"])
+                for r in kb.execute(
+                    "MATCH (:Drug {norm_name: $d})-[:BELONGS_TO]->(c:TherapeuticCategory) RETURN DISTINCT c.name AS name ORDER BY name LIMIT 8",
+                    {"d": d_norm},
+                ).fetchall()
+            ]
+            diseases = [
+                str(r["name"])
+                for r in kb.execute(
+                    "MATCH (:Drug {norm_name: $d})-[:INDICATED_FOR]->(dis:Disease) RETURN DISTINCT dis.name AS name ORDER BY name LIMIT 10",
+                    {"d": d_norm},
+                ).fetchall()
+            ]
+            enzymes = [
+                str(r["eid"])
+                for r in kb.execute(
+                    "MATCH (:Drug {norm_name: $d})-[:METABOLIZED_BY]->(e:Enzyme) RETURN DISTINCT e.bioentity_id AS eid ORDER BY eid LIMIT 10",
+                    {"d": d_norm},
+                ).fetchall()
+            ]
+            targets = [
+                str(r["tid"])
+                for r in kb.execute(
+                    "MATCH (:Drug {norm_name: $d})-[:TARGETS]->(t:Target) RETURN DISTINCT t.bioentity_id AS tid ORDER BY tid LIMIT 10",
+                    {"d": d_norm},
+                ).fetchall()
+            ]
+            foods = [
+                {"name": str(r["name"]), "description": str(r["desc"] or "")}
+                for r in kb.execute(
+                    "MATCH (:Drug {norm_name: $d})-[rel:INTERACTS_WITH_FOOD]->(f:FoodOrSupplement) RETURN f.name AS name, rel.description AS desc ORDER BY name LIMIT 8",
+                    {"d": d_norm},
+                ).fetchall()
+            ]
+
+            regimen_ddis: list[dict[str, Any]] = []
+            if patient_id:
+                ctx = self.get_federated_context(patient_id)
+                other_norms = [n for n in ctx.active_drug_norms if n != d_norm]
+                if other_norms:
+                    raw_ddis = kb.execute(
+                        """
+                        MATCH (a:Drug {norm_name: $d})-[:PARTICIPATES_IN]->(ie:InteractionEvent)<-[:PARTICIPATES_IN]-(b:Drug)
+                        WHERE b.norm_name IN $others
+                        MATCH (ie)-[:HAS_MECHANISM]->(m:Mechanism)
+                        OPTIONAL MATCH (ie)-[:CAUSES_EFFECT]->(e:AdverseEffect)
+                        RETURN a.norm_name AS norm_a, a.name AS drug_a,
+                               b.norm_name AS norm_b, b.name AS drug_b,
+                               ie.severity AS severity,
+                               collect(DISTINCT m.type) AS mechanisms,
+                               collect(DISTINCT e.name) AS adverse_effects,
+                               ie.description AS description
+                        ORDER BY drug_b
+                        """,
+                        {"d": d_norm, "others": other_norms},
+                    ).fetchall()
+                    regimen_ddis = self.evaluate_conflict_escalations(patient_id, [dict(r) for r in raw_ddis])
+
+        ccode = normalize_country(country)
+        formulary = lookup_country_products(
+            [d_display],
+            country=("ID" if ccode == "GLOBAL" else ccode),
+            in_stock_only=False,
+            limit=6,
+            kb_path=self.kb_path,
+        )
+        local_products = formulary.get("products_by_drug", {}).get(d_display, [])
+
+        center_id = f"kdrug:{d_norm}"
+        nodes: list[dict[str, Any]] = [
+            {
+                "id": center_id,
+                "label": d_display,
+                "kind": "DrugCenter",
+                "meta": {
+                    **d_info,
+                    "categories": cats,
+                    "indications": diseases,
+                    "enzymes": enzymes,
+                    "targets": targets,
+                },
+            }
+        ]
+        edges: list[dict[str, Any]] = []
+
+        for c_name in cats[:6]:
+            nid = f"cat:{c_name}"
+            nodes.append({"id": nid, "label": c_name, "kind": "TherapeuticCategory", "meta": {"name": c_name}})
+            edges.append({"source": center_id, "target": nid, "type": "BELONGS_TO", "label": "Therapeutic Class"})
+
+        for dis in diseases[:6]:
+            nid = f"dis:{dis}"
+            nodes.append({"id": nid, "label": dis, "kind": "Disease", "meta": {"name": dis}})
+            edges.append({"source": center_id, "target": nid, "type": "INDICATED_FOR", "label": "Treats Condition"})
+
+        for enz in enzymes[:6]:
+            nid = f"enz:{enz}"
+            nodes.append({"id": nid, "label": enz, "kind": "Enzyme", "meta": {"bioentity_id": enz}})
+            edges.append({"source": center_id, "target": nid, "type": "METABOLIZED_BY", "label": "Metabolic Enzyme"})
+
+        for tgt in targets[:5]:
+            nid = f"tgt:{tgt}"
+            nodes.append({"id": nid, "label": tgt, "kind": "Target", "meta": {"bioentity_id": tgt}})
+            edges.append({"source": center_id, "target": nid, "type": "TARGETS", "label": "Protein Target"})
+
+        for fd in foods[:4]:
+            nid = f"food:{fd['name']}"
+            nodes.append({"id": nid, "label": fd["name"], "kind": "FoodOrSupplement", "meta": fd})
+            edges.append({"source": center_id, "target": nid, "type": "INTERACTS_WITH_FOOD", "label": fd["description"]})
+
+        for ddi in regimen_ddis:
+            nid = f"ptddi:{ddi['norm_b']}"
+            sev = ddi["effective_severity"]
+            etype = "ESCALATED_RISK" if "Contraindicated" in sev else "DDI_CONFLICT"
+            nodes.append({"id": nid, "label": ddi["drug_b"], "kind": "PatientDrug", "meta": ddi})
+            edges.append({"source": center_id, "target": nid, "type": etype, "label": sev, "meta": ddi})
+
+        return {
+            "drug": d_info,
+            "categories": cats,
+            "indications": diseases,
+            "enzymes": enzymes,
+            "targets": targets,
+            "foods": foods,
+            "patient_regimen_ddis": regimen_ddis,
+            "formulary_country": formulary.get("country"),
+            "formulary_source": formulary.get("formulary_source"),
+            "local_products": local_products,
+            "nodes": nodes,
+            "edges": edges,
         }
 

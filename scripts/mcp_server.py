@@ -31,6 +31,7 @@ _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
+from formulary_manager import lookup_country_products as _lookup_country_products  # noqa: E402
 from mechanistic_scorer import OpenWorldMechanisticScorer  # noqa: E402
 from patient_graph_manager import (  # noqa: E402
     CONDITION_RISK_EFFECTS,
@@ -426,6 +427,47 @@ def find_conflict_free_alternatives(
             ).fetchall()
             fallback_rows = [dict(r) for r in fb]
 
+        sub_norms = sorted(
+            {str(r["norm_name"]) for r in zero_rows} | {str(r["norm_name"]) for r in fallback_rows}
+        )
+        k24_map: dict[str, dict[str, Any]] = {}
+        if sub_norms:
+            k24_rows = conn.execute(
+                """
+                MATCH (lp:LocalProduct)-[:CONTAINS_ACTIVE_INGREDIENT]->(d:Drug)
+                WHERE d.norm_name IN $norms
+                RETURN d.norm_name AS norm_name, lp.product_name AS product_name,
+                       lp.price_idr AS price_idr, lp.unit AS unit,
+                       lp.availability AS availability, lp.brand AS brand
+                ORDER BY lp.price_idr ASC
+                """,
+                {"norms": sub_norms},
+            ).fetchall()
+            for r in k24_rows:
+                dn = str(r["norm_name"])
+                ent = k24_map.setdefault(
+                    dn,
+                    {"k24_available": True, "k24_product_count": 0, "k24_lowest_price_idr": None, "k24_samples": []},
+                )
+                ent["k24_product_count"] += 1
+                p = r.get("price_idr")
+                if p is not None and p > 0 and (ent["k24_lowest_price_idr"] is None or p < ent["k24_lowest_price_idr"]):
+                    ent["k24_lowest_price_idr"] = int(p)
+                if len(ent["k24_samples"]) < 3:
+                    ent["k24_samples"].append(dict(r))
+
+        def _attach_k24(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            out = []
+            for row in rows:
+                item = dict(row)
+                info = k24_map.get(
+                    str(item["norm_name"]),
+                    {"k24_available": False, "k24_product_count": 0, "k24_lowest_price_idr": None, "k24_samples": []},
+                )
+                item.update(info)
+                out.append(item)
+            return out
+
         return {
             "patient_id": patient_id,
             "target_resolved": target_res[0],
@@ -433,8 +475,8 @@ def find_conflict_free_alternatives(
             "unresolved": target_unres + others_unres,
             "excluded_by_patient_safety": sorted(excluded_norms),
             "closed_world_guard": {"required_status": "approved", "min_global_degree": min_deg},
-            "zero_conflict_substitutes": [dict(r) for r in zero_rows],
-            "lowest_conflict_fallback": fallback_rows,
+            "zero_conflict_substitutes": _attach_k24([dict(r) for r in zero_rows]),
+            "lowest_conflict_fallback": _attach_k24(fallback_rows),
         }
 
 
@@ -666,10 +708,19 @@ def create_or_load_patient_profile(
     display_name: str | None = None,
     age: int | None = None,
     egfr: float | None = None,
+    doctor_id: str | None = None,
+    doctor_name: str | None = None,
 ) -> dict[str, Any]:
     """Create or open a per-patient Relate graph (data/patients/{patient_id}.rl) and return longitudinal state."""
     mgr = _get_manager()
-    return mgr.create_or_load_patient(patient_id=patient_id, display_name=display_name, age=age, egfr=egfr)
+    return mgr.create_or_load_patient(
+        patient_id=patient_id,
+        display_name=display_name,
+        age=age,
+        egfr=egfr,
+        doctor_id=doctor_id,
+        doctor_name=doctor_name,
+    )
 
 
 @mcp.tool(annotations=MUTATING_HINT)
@@ -684,6 +735,9 @@ def upsert_patient_clinical_state(
     egfr: float | None = None,
     age: int | None = None,
     turn: int = 1,
+    drug_reason: str | None = None,
+    doctor_id: str | None = None,
+    doctor_name: str | None = None,
 ) -> dict[str, Any]:
     """Ground free-text drugs, conditions, ADEs, and allergies against polypharmacy.rl and commit to patient store."""
     mgr = _get_manager()
@@ -698,6 +752,9 @@ def upsert_patient_clinical_state(
         egfr=egfr,
         age=age,
         turn=turn,
+        drug_reason=drug_reason,
+        doctor_id=doctor_id,
+        doctor_name=doctor_name,
     )
 
 
@@ -714,8 +771,10 @@ def optimize_full_regimen(
     drugs: list[str] | None = None,
     min_global_degree: int = 10,
     max_candidates_per_slot: int = 10,
+    prefer_k24_available: bool = False,
+    country: str | None = None,
 ) -> dict[str, Any]:
-    """Run exact multi-slot Pareto optimization (1-swap / 2-swap / unconstrained) across the active regimen."""
+    """Run exact multi-slot Pareto optimization federated with a pluggable country formulary ('ID', 'US', or 'GLOBAL')."""
     opt = RegimenOptimizer(kb_path=get_db_path())
     return opt.optimize_regimen(
         drugs=drugs,
@@ -723,6 +782,41 @@ def optimize_full_regimen(
         min_global_degree=min_global_degree,
         max_candidates_per_slot=max_candidates_per_slot,
         record_audit=bool(patient_id),
+        prefer_k24_available=prefer_k24_available,
+        country=country,
+    )
+
+
+@mcp.tool(annotations=READ_ONLY_HINT)
+def lookup_country_products(
+    drug_names: list[str],
+    country: str = "ID",
+    in_stock_only: bool = True,
+    limit: int = 10,
+) -> dict[str, Any]:
+    """Look up marketed commercial drug products in Indonesia ('ID': Apotek K24) or the United States ('US': openFDA Drugs@FDA)."""
+    return _lookup_country_products(
+        drug_names=drug_names,
+        country=country,
+        in_stock_only=in_stock_only,
+        limit=bound_limit(limit, default=10),
+        kb_path=get_db_path(),
+    )
+
+
+@mcp.tool(annotations=READ_ONLY_HINT)
+def lookup_indonesian_k24_products(
+    drug_names: list[str],
+    in_stock_only: bool = True,
+    limit: int = 10,
+) -> dict[str, Any]:
+    """Look up commercial Indonesian Apotek K24 products, IDR prices, dosages, and BPOM/KFA codes for DrugBank drugs."""
+    return _lookup_country_products(
+        drug_names=drug_names,
+        country="ID",
+        in_stock_only=in_stock_only,
+        limit=bound_limit(limit, default=10),
+        kb_path=get_db_path(),
     )
 
 
@@ -749,14 +843,16 @@ def run_readonly_cypher(
       Nodes: Drug(norm_name,name,drugbank_id,status,degree), DrugAlias(norm_name),
              InteractionEvent(pair_key,description,severity,is_generic_only),
              AdverseEffect(name), Mechanism(type), TherapeuticCategory(name),
-             FoodOrSupplement(name), Target(bioentity_id), Enzyme(bioentity_id), Disease(norm_name,name)
+             FoodOrSupplement(name), Target(bioentity_id), Enzyme(bioentity_id), Disease(norm_name,name),
+             LocalProduct(sku,product_name,price_idr,unit,availability,brand,composition,dosage,packaging,bpom_reg_no,kfa_code,is_combination)
       Rels:  (Drug)-[:PARTICIPATES_IN]->(InteractionEvent),
              (InteractionEvent)-[:CAUSES_EFFECT]->(AdverseEffect),
              (InteractionEvent)-[:HAS_MECHANISM]->(Mechanism),
              (Drug)-[:BELONGS_TO]->(TherapeuticCategory),
              (Drug)-[:INTERACTS_WITH_FOOD {description}]->(FoodOrSupplement),
              (Drug)-[:TARGETS]->(Target), (Drug)-[:METABOLIZED_BY]->(Enzyme),
-             (Drug)-[:INDICATED_FOR]->(Disease), (DrugAlias)-[:ALIAS_OF]->(Drug)
+             (Drug)-[:INDICATED_FOR]->(Disease), (DrugAlias)-[:ALIAS_OF]->(Drug),
+             (LocalProduct)-[:CONTAINS_ACTIVE_INGREDIENT]->(Drug)
     """
     query = cypher.strip()
     if not query:

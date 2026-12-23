@@ -232,6 +232,7 @@ def call_gateway_chat(
     temperature: float = 0.1,
     max_tokens: int = 1200,
     timeout: int = 120,
+    reasoning_effort: str | None = None,
 ) -> dict[str, Any]:
     """Call OpenAI-compatible POST /v1/chat/completions with retry."""
     payload: dict[str, Any] = {
@@ -240,6 +241,8 @@ def call_gateway_chat(
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
+    if reasoning_effort is not None:
+        payload["reasoning_effort"] = reasoning_effort
     if tools:
         payload["tools"] = tools
         if tool_choice:
@@ -295,7 +298,10 @@ def build_orchestrator_system_prompt(patient_id: str | None = None) -> str:
         "2. When updating patient facts (meds, conditions, prior adverse effects, allergies), call upsert_patient_clinical_state.\n"
         "3. When auditing risks, call check_direct_conflicts and find_toxicity_convergence.\n"
         "4. When optimizing or replacing drugs, call optimize_full_regimen.\n"
-        "5. Cite exact DrugBank names, escalated contraindications, converging toxicities, and Pareto swaps concisely."
+        "5. Closed-world faithfulness: cite ONLY DrugBank names, conflict pairs, non-conflicting drugs, adverse effects, and local commercial products "
+        "explicitly returned by the tools. Do NOT invent interactions or contraindications for drugs listed as safe/non-conflicting.\n"
+        "6. Clinician-friendly commercial formatting: when mentioning commercial products, state the clean medicine name (`medicine_name`), "
+        "packaging/formulation (`pack_detail`), and exact unit price or FDA status (`price_display`, e.g. 'Atorvastatin Dipa 10mg, available in 1 strip of 10 kaplet at Rp 1.477 per Tablet') clearly instead of dumping raw parentheses."
     )
     if patient_id:
         base += (
@@ -407,8 +413,10 @@ def run_gateway_agent_turn(
 
         if injected_blocks or not final_text:
             synth_prompt = (
-                "Using the verified graph/orchestrator outputs below, provide a concise, accurate clinical summary "
-                "citing exact DrugBank names, escalated contraindications, converging toxicities, and recommended swaps:\n\n"
+                "Using ONLY the verified graph/orchestrator outputs below, provide a concise, doctor-ready clinical summary "
+                "citing exact DrugBank names, escalated contraindications, converging toxicities, and recommended local swaps. "
+                "Format local products in clear natural phrasing (medicine name, pack form from `pack_detail`, and exact price/status from `price_display`). "
+                "Do NOT invent or infer interactions for drugs not listed in the verified conflict outputs:\n\n"
                 + ("\n\n".join(injected_blocks) if injected_blocks else "Summarize the tool outputs above concisely.")
             )
             messages.append({"role": "user", "content": synth_prompt})

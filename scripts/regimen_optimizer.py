@@ -19,6 +19,12 @@ from typing import Any
 
 import relate
 
+from formulary_manager import (
+    COUNTRY_META,
+    DEFAULT_US_FDA_PATH,
+    normalize_country,
+    get_country_availability,
+)
 from patient_graph_manager import (
     CONDITION_RISK_EFFECTS,
     DEFAULT_KB_PATH,
@@ -40,6 +46,8 @@ CONVERGENCE_PENALTY = 1.5
 ENZYME_WEIGHT = 0.25
 SWAP_TIEBREAKER = 0.1
 PATIENT_CONTRAINDICATED_SLOT_PENALTY = 50.0
+LOCAL_UNAVAILABLE_ORIGINAL_PENALTY = 15.0
+LOCAL_UNAVAILABLE_CAND_PENALTY = 5.0
 
 
 @dataclass
@@ -52,6 +60,7 @@ class CandidateOption:
     is_original: bool
     slot_penalty: float = 0.0
     disease_aligned: bool = False
+    locally_unavailable: bool = False
 
 
 class RegimenOptimizer:
@@ -61,10 +70,12 @@ class RegimenOptimizer:
         self,
         kb_path: Path | str | None = None,
         patients_dir: Path | str | None = None,
+        us_db_path: Path | str | None = None,
     ) -> None:
         self.mgr = PatientGraphManager(kb_path=kb_path, patients_dir=patients_dir)
         self.kb_path = self.mgr.kb_path
         self.patients_dir = self.mgr.patients_dir
+        self.us_db_path = Path(us_db_path) if us_db_path else DEFAULT_US_FDA_PATH
 
     def optimize_regimen(
         self,
@@ -73,8 +84,10 @@ class RegimenOptimizer:
         min_global_degree: int = 10,
         max_candidates_per_slot: int = 10,
         record_audit: bool = True,
+        prefer_k24_available: bool = False,
+        country: str | None = None,
     ) -> dict[str, Any]:
-        """Compute Pareto-optimal 1-swap, 2-swap, and unconstrained remediation plans."""
+        """Compute Pareto-optimal 1-swap, 2-swap, and unconstrained plans under a pluggable country formulary."""
         ctx: FederatedPatientContext | None = None
         if patient_id:
             ctx = self.mgr.get_federated_context(patient_id)
@@ -239,6 +252,22 @@ class RegimenOptimizer:
                 {"cands": all_cand_norms},
             ).fetchall()
 
+            avail_country = normalize_country(country, prefer_k24_available=prefer_k24_available)
+            display_country = "ID" if avail_country == "GLOBAL" else avail_country
+            avail_by_drug = get_country_availability(
+                all_cand_norms,
+                country=display_country,
+                kb_path=self.kb_path,
+                us_db_path=self.us_db_path,
+            )
+
+        if avail_country in ("ID", "US"):
+            for slot in slots:
+                orig_opt = slot[0]
+                if orig_opt.norm_name not in avail_by_drug:
+                    orig_opt.locally_unavailable = True
+                    orig_opt.slot_penalty += LOCAL_UNAVAILABLE_ORIGINAL_PENALTY
+
         # Precompute symmetric lookup tables
         ddi_info: dict[tuple[str, str], dict[str, Any]] = {}
         pair_weight: dict[tuple[str, str], float] = {}
@@ -281,6 +310,8 @@ class RegimenOptimizer:
 
             for opt in chosen:
                 slot_pen += opt.slot_penalty
+                if avail_country in ("ID", "US") and not opt.is_original and opt.norm_name not in avail_by_drug:
+                    slot_pen += LOCAL_UNAVAILABLE_CAND_PENALTY
 
             for i in range(len(chosen)):
                 for j in range(i + 1, len(chosen)):
@@ -374,6 +405,8 @@ class RegimenOptimizer:
                         continue
 
                     added_cost = opt.slot_penalty + (0.0 if opt.is_original else SWAP_TIEBREAKER)
+                    if avail_country in ("ID", "US") and not opt.is_original and opt.norm_name not in avail_by_drug:
+                        added_cost += LOCAL_UNAVAILABLE_CAND_PENALTY
                     for prev in current:
                         added_cost += pair_weight.get(_pk(opt.norm_name, prev.norm_name), 0.0)
 
@@ -392,19 +425,51 @@ class RegimenOptimizer:
             swaps_detail = []
             for orig_opt, new_opt in zip(baseline_chosen, best_choice):
                 if not new_opt.is_original:
+                    avail_info = avail_by_drug.get(
+                        new_opt.norm_name,
+                        {
+                            "country": display_country,
+                            "formulary_source": COUNTRY_META[display_country]["source"],
+                            "available": False,
+                            "product_count": 0,
+                            "lowest_price_idr": None,
+                            "marketing_statuses": None,
+                            "samples": [],
+                            "k24_available": False,
+                            "k24_product_count": 0,
+                            "k24_lowest_price_idr": None,
+                            "k24_samples": [],
+                        },
+                    )
+                    if orig_opt.norm_name in allergy_set or orig_opt.norm_name in suspected_ade_set:
+                        swap_reason = "Replaced patient-contraindicated drug"
+                    elif orig_opt.locally_unavailable:
+                        swap_reason = (
+                            f"Not marketed in {COUNTRY_META[avail_country]['label']} — "
+                            f"replaced with locally available equivalent"
+                        )
+                    else:
+                        swap_reason = "Lowered pairwise DDI / convergence / enzyme load"
                     swaps_detail.append(
                         {
                             "from_drug": orig_opt.name,
                             "from_norm": orig_opt.norm_name,
+                            "from_unavailable_in_country": orig_opt.locally_unavailable,
                             "to_drug": new_opt.name,
                             "to_norm": new_opt.norm_name,
                             "shared_categories": new_opt.shared_categories,
                             "disease_aligned": new_opt.disease_aligned,
-                            "reason": (
-                                "Replaced patient-contraindicated drug"
-                                if orig_opt.slot_penalty > 0
-                                else "Lowered pairwise DDI / convergence / enzyme load"
-                            ),
+                            "formulary_country": avail_country,
+                            "formulary_source": avail_info["formulary_source"],
+                            "formulary_available": avail_info["available"],
+                            "formulary_product_count": avail_info["product_count"],
+                            "formulary_marketing_statuses": avail_info.get("marketing_statuses"),
+                            "formulary_samples": avail_info["samples"],
+                            "k24_available": avail_info["k24_available"],
+                            "k24_product_count": avail_info["k24_product_count"],
+                            "k24_lowest_price_idr": avail_info["k24_lowest_price_idr"],
+                            "k24_samples": avail_info["k24_samples"],
+                            "reason": swap_reason,
                         }
                     )
 
@@ -464,10 +529,24 @@ class RegimenOptimizer:
 
         return {
             "patient_id": patient_id,
+            "country": avail_country,
+            "formulary_source": COUNTRY_META[avail_country]["source"],
+            "unavailable_in_country": [
+                {"name": o.name, "norm_name": o.norm_name}
+                for o in baseline_chosen
+                if o.locally_unavailable
+            ],
             "resolved": resolved,
             "unresolved": unresolved,
             "baseline": {
-                "regimen": [{"name": o.name, "norm_name": o.norm_name} for o in baseline_chosen],
+                "regimen": [
+                    {
+                        "name": o.name,
+                        "norm_name": o.norm_name,
+                        "locally_unavailable": o.locally_unavailable,
+                    }
+                    for o in baseline_chosen
+                ],
                 **baseline_eval,
             },
             "pareto_plans": pareto_plans,
