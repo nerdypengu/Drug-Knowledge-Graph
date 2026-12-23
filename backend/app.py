@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
+
+import relate
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 ROOT_DIR = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = ROOT_DIR / "scripts"
 FRONTEND_DIR = ROOT_DIR / "frontend"
+DOCTORS_JSON_PATH = ROOT_DIR / "backend" / "doctors.json"
 
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
@@ -33,7 +38,10 @@ from backend.schemas import (  # noqa: E402
     ChatRequest,
     CypherRequest,
     DietaryRequest,
+        K24LookupRequest,
+    LoginRequest,
     MechanisticPairRequest,
+    OptimizeRequest,
     PatientCreateRequest,
     PatientStateRequest,
     RepurposeRequest,
@@ -65,6 +73,11 @@ async def lifespan(app: FastAPI):
     bridge.start()
     app.state.db_path = db_path
     app.state.bridge = bridge
+    with relate.connect(str(db_path), read_only=True) as kb_conn:
+        app.state.known_drug_names = [
+            str(r["name"])
+            for r in kb_conn.execute("MATCH (d:Drug) RETURN d.name AS name ORDER BY length(d.name) DESC").fetchall()
+        ]
     try:
         yield
     finally:
@@ -84,6 +97,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+if (FRONTEND_DIR / "dist" / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIR / "dist" / "assets")), name="assets")
 if FRONTEND_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
 
@@ -98,9 +113,10 @@ def _db_path(request: Request) -> Path:
 
 @app.get("/", include_in_schema=False)
 def serve_index() -> FileResponse:
-    index_file = FRONTEND_DIR / "index.html"
+    dist_index = FRONTEND_DIR / "dist" / "index.html"
+    index_file = dist_index if dist_index.exists() else (FRONTEND_DIR / "index.html")
     if not index_file.exists():
-        raise HTTPException(status_code=404, detail="frontend/index.html not found")
+        raise HTTPException(status_code=404, detail="frontend/dist/index.html not found; run npm run build in frontend/")
     return FileResponse(str(index_file))
 
 
@@ -131,6 +147,115 @@ def gateway_health() -> dict[str, Any]:
     return check_gateway_health(gw_cfg)
 
 
+def _load_doctors() -> list[dict[str, Any]]:
+    if not DOCTORS_JSON_PATH.is_file():
+        return []
+    data = json.loads(DOCTORS_JSON_PATH.read_text(encoding="utf-8"))
+    return list(data.get("doctors") or [])
+
+
+@app.get("/api/auth/demo-accounts")
+def get_demo_accounts() -> dict[str, Any]:
+    """Return example clinician login accounts from backend/doctors.json for quick testing."""
+    return {"doctors": _load_doctors()}
+
+
+@app.post("/api/auth/login")
+def login_doctor(body: LoginRequest) -> dict[str, Any]:
+    uname = body.username.strip().lower()
+    pw = body.password
+    for doc in _load_doctors():
+        if str(doc.get("username") or "").strip().lower() == uname and str(doc.get("password") or "") == pw:
+            chosen_country = (body.country or "").strip().upper() or str(doc.get("country") or "ID")
+            return {
+                "doctor": {
+                    "username": doc["username"],
+                    "doctor_id": doc["doctor_id"],
+                    "doctor_name": doc["doctor_name"],
+                    "specialty": doc.get("specialty") or "Clinician",
+                    "country": chosen_country,
+                }
+            }
+    raise HTTPException(status_code=401, detail="Invalid username or password. Use one of the example clinician accounts from backend/doctors.json.")
+
+
+@app.get("/api/dashboard")
+def get_dashboard(
+    request: Request,
+    doctor_id: str | None = None,
+) -> dict[str, Any]:
+    mgr = PatientGraphManager(kb_path=_db_path(request))
+    raw_list = mgr.list_patients()
+    doc_norm = (doctor_id or "").strip().lower()
+    patients_out: list[dict[str, Any]] = []
+    high_risk_cnt = 0
+    total_conflicts = 0
+    governed_cnt = 0
+
+    for item in raw_list:
+        pid = str(item["patient_id"])
+        try:
+            sub = mgr.get_patient_context_subgraph(pid)
+            conflicts = sub.get("conflicts") or []
+            p_info = sub.get("patient") or {}
+        except Exception:
+            conflicts = []
+            p_info = item
+
+        conflict_cnt = len(conflicts)
+        esc_cnt = sum(1 for c in conflicts if c.get("effective_severity") == "Contraindicated (Patient-Escalated)")
+        item_doc = str(item.get("doctor_id") or "").strip().lower()
+        is_governed = bool(doc_norm and item_doc == doc_norm)
+        if is_governed or not doc_norm:
+            governed_cnt += 1
+        if esc_cnt > 0 or conflict_cnt >= 3:
+            high_risk_cnt += 1
+        total_conflicts += conflict_cnt
+
+        patients_out.append(
+            {
+                **item,
+                "active_drugs_detail": p_info.get("active_drugs") or [],
+                "conflict_count": conflict_cnt,
+                "escalated_count": esc_cnt,
+                "is_governed": is_governed,
+                "is_unassigned": not bool(item_doc),
+            }
+        )
+
+    patients_out.sort(key=lambda x: (-x["escalated_count"], -x["conflict_count"], x["patient_id"]))
+    return {
+        "doctor_id": doctor_id,
+        "summary": {
+            "total_patients": len(patients_out),
+            "governed_patients": governed_cnt,
+            "high_risk_patients": high_risk_cnt,
+            "total_active_conflicts": total_conflicts,
+        },
+        "patients": patients_out,
+    }
+
+
+@app.get("/api/drugs/{drug_name}/graph")
+def get_drug_graph(
+    drug_name: str,
+    request: Request,
+    country: str = "ID",
+    patient_id: str | None = None,
+) -> dict[str, Any]:
+    mgr = PatientGraphManager(kb_path=_db_path(request))
+    try:
+        return mgr.get_drug_knowledge_subgraph(
+            drug_name=drug_name,
+            country=country,
+            patient_id=(patient_id or "").strip() or None,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @app.get("/api/patients")
 def list_patients(request: Request) -> dict[str, Any]:
     mgr = PatientGraphManager(kb_path=_db_path(request))
@@ -150,6 +275,8 @@ def create_patient(body: PatientCreateRequest, request: Request) -> dict[str, An
             "display_name": body.display_name or pid,
             "age": body.age,
             "egfr": body.egfr,
+            "doctor_id": body.doctor_id,
+            "doctor_name": body.doctor_name,
         },
     )
     trace.append(t_prof)
@@ -198,6 +325,9 @@ def update_patient_state(patient_id: str, body: PatientStateRequest, request: Re
         "egfr": body.egfr,
         "age": body.age,
         "turn": body.turn,
+        "drug_reason": body.drug_reason,
+        "doctor_id": body.doctor_id,
+        "doctor_name": body.doctor_name,
     }
     t_up = bridge.call_tool("upsert_patient_clinical_state", args)
     if t_up["is_error"]:
@@ -207,13 +337,51 @@ def update_patient_state(patient_id: str, body: PatientStateRequest, request: Re
 
 
 @app.post("/api/patients/{patient_id}/optimize")
-def optimize_patient(patient_id: str, request: Request) -> dict[str, Any]:
+def optimize_patient(
+    patient_id: str,
+    request: Request,
+    body: OptimizeRequest | None = None,
+) -> dict[str, Any]:
     bridge = _bridge(request)
-    t_opt = bridge.call_tool("optimize_full_regimen", {"patient_id": patient_id})
+    prefer_k24 = bool(body.prefer_k24_available) if body else False
+    country = body.country if body else None
+    t_opt = bridge.call_tool(
+        "optimize_full_regimen",
+        {"patient_id": patient_id, "prefer_k24_available": prefer_k24, "country": country},
+    )
     if t_opt["is_error"]:
         raise HTTPException(status_code=400, detail=t_opt["result"])
     t_sub = bridge.call_tool("get_patient_context_subgraph", {"patient_id": patient_id})
     return {"optimization": t_opt["result"], "graph": t_sub["result"], "trace": [t_opt, t_sub]}
+
+
+@app.post("/api/formulary")
+def lookup_formulary(body: K24LookupRequest, request: Request) -> dict[str, Any]:
+    bridge = _bridge(request)
+    t_res = bridge.call_tool(
+        "lookup_country_products",
+        {
+            "drug_names": body.drug_names,
+            "country": body.country,
+            "in_stock_only": body.in_stock_only,
+            "limit": body.limit,
+        },
+    )
+    return {"formulary": t_res["result"], "trace": t_res}
+
+
+@app.post("/api/k24")
+def lookup_k24(body: K24LookupRequest, request: Request) -> dict[str, Any]:
+    bridge = _bridge(request)
+    t_k24 = bridge.call_tool(
+        "lookup_indonesian_k24_products",
+        {
+            "drug_names": body.drug_names,
+            "in_stock_only": body.in_stock_only,
+            "limit": body.limit,
+        },
+    )
+    return {"k24": t_k24["result"], "trace": t_k24}
 
 
 @app.post("/api/mechanistic")
@@ -347,6 +515,10 @@ def chat_endpoint(body: ChatRequest, request: Request) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="Message cannot be empty.")
 
     patient_id = (body.patient_id or "").strip() or None
+    country = (body.country or "").strip().upper() or None
+    effective_message = (
+        f"[Active Patient Country Formulary: {country}] {message}" if country in ("ID", "US") else message
+    )
     gw_cfg = load_gateway_config()
     req_model = (body.model or "").strip()
     use_gateway = req_model.startswith("gateway:") or (
@@ -360,7 +532,7 @@ def chat_endpoint(body: ChatRequest, request: Request) -> dict[str, Any]:
             gw_cfg.model = req_model.split(":", 1)[1].strip() or gw_cfg.model
         openai_tools = mcp_tools_to_openai(bridge.tools)
         chat_res = run_gateway_agent_turn(
-            user_message=message,
+            user_message=effective_message,
             history=list(body.history),
             cfg=gw_cfg,
             openai_tools=openai_tools,
@@ -377,13 +549,25 @@ def chat_endpoint(body: ChatRequest, request: Request) -> dict[str, Any]:
             )
         model = req_model or (os.environ.get("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
         chat_res = run_gemini_chat(
-            message=message,
+            message=effective_message,
             history=list(body.history),
             bridge=bridge,
             api_key=api_key,
             model=model,
             patient_id=patient_id,
         )
+
+    reply_txt = str(chat_res.get("reply") or "")
+    known_names = getattr(request.app.state, "known_drug_names", [])
+    ref_drugs: list[str] = []
+    if reply_txt and known_names:
+        low_reply = reply_txt.lower()
+        for dn in known_names:
+            if len(dn) >= 4 and re.search(rf"\b{re.escape(dn.lower())}\b", low_reply):
+                ref_drugs.append(dn)
+                if len(ref_drugs) >= 8:
+                    break
+    chat_res["referenced_drugs"] = ref_drugs
 
     if patient_id:
         try:

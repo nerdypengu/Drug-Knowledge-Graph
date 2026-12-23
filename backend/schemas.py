@@ -12,6 +12,8 @@ class PatientCreateRequest(BaseModel):
     display_name: str | None = None
     age: int | None = None
     egfr: float | None = None
+    doctor_id: str | None = None
+    doctor_name: str | None = None
     add_drugs: list[str | dict[str, Any]] = Field(default_factory=list)
     conditions: list[str] = Field(default_factory=list)
     prior_adverse_effects: list[str | dict[str, Any]] = Field(default_factory=list)
@@ -28,6 +30,9 @@ class PatientStateRequest(BaseModel):
     egfr: float | None = None
     age: int | None = None
     turn: int = 1
+    drug_reason: str | None = None
+    doctor_id: str | None = None
+    doctor_name: str | None = None
 
 
 class MechanisticPairRequest(BaseModel):
@@ -62,10 +67,29 @@ class CypherRequest(BaseModel):
     cypher: str = ""
 
 
+class OptimizeRequest(BaseModel):
+    prefer_k24_available: bool = False
+    country: str | None = None
+
+
+class K24LookupRequest(BaseModel):
+    drug_names: list[str] = Field(default_factory=list)
+    country: str = "ID"
+    in_stock_only: bool = True
+    limit: int = 10
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(..., min_length=1, max_length=64)
+    password: str = Field(..., min_length=1, max_length=128)
+    country: str | None = None
+
+
 class ChatRequest(BaseModel):
     message: str
     history: list[dict[str, Any]] = Field(default_factory=list)
     patient_id: str | None = None
+    country: str | None = None
     api_key: str | None = None
     model: str | None = None
     orchestrate: bool = True

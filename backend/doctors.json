@@ -1,0 +1,29 @@
+{
+  "doctors": [
+    {
+      "username": "dr_sari",
+      "password": "password123",
+      "doctor_id": "dr_sari",
+      "doctor_name": "dr. Sari Wijaya, Sp.PD",
+      "specialty": "Internal Medicine",
+      "country": "ID"
+    },
+    {
+      "username": "dr_andi",
+      "password": "password123",
+      "doctor_id": "dr_andi",
+      "doctor_name": "dr. Andi Pratama, Sp.JP",
+      "specialty": "Cardiology",
+      "country": "ID"
+    },
+    {
+      "username": "dr_chen",
+      "password": "password123",
+      "doctor_id": "dr_chen",
+      "doctor_name": "Dr. Marcus Chen, MD",
+      "specialty": "Internal Medicine",
+      "country": "US"
+    }
+  ]
+}
+
