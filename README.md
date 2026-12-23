@@ -83,17 +83,10 @@ Both `data/processed/` and `data/patients/` are excluded in [.gitignore](.gitign
 
 ### 2. `data/patients/` — Runtime Layer-2 Portable Patient Graphs
 - **Contents:** One isolated Relate database file per patient: `data/patients/{patient_id}.rl` (typically `~56–70 KB` each, plus a transient `.rl.wal` file during writes).
-- **Why it is gitignored:** Keeps developer/clinic test sessions isolated from version control and demonstrates clean separation between immutable drug knowledge and portable patient records.
-- **How it gets populated (no manual setup required):**
-  - The directory is created **automatically** (`mkdir(parents=True, exist_ok=True)`) on the first API or UI action:
-    - Clicking **+ New Patient**, **Sample: Indonesia AFib**, or **Sample: ID to US Traveler** in the Dashboard
-    - Calling `POST /api/patients` or MCP tool `create_or_load_patient_profile`
-  - **Pre-seed a ready-made portable patient right away:** Copy the tracked benchmark fixture into your runtime patient store:
-    ```powershell
-    New-Item -ItemType Directory -Force data\patients | Out-Null
-    Copy-Item data\benchmark\patients\pt_indonesia_01.rl data\patients\pt_indonesia_01.rl
-    ```
-    Then open `Governed Patients` in the UI (enable *"Include unassigned / other clinic patients"* and click **Assign to Me** if desired).
+- **What is tracked vs. gitignored:** Two synthetic starter profiles (`demo_cardio_nsaid.rl` and `pt_indonesia_01.rl`) are tracked in git so a fresh clone immediately shows patients in the Dashboard. Any new patient files you create locally (`data/patients/*.rl`) and `.wal` lock files are automatically ignored by [.gitignore](.gitignore).
+- **How new patients are added at runtime:**
+  - Clicking **+ New Patient**, **Sample: Indonesia AFib**, or **Sample: ID to US Traveler** in the Dashboard
+  - Calling `POST /api/patients` or MCP tool `create_or_load_patient_profile`
   - **Override storage path (tests / separate clinic profiles):** Set `RELATE_PATIENTS_DIR` in your environment or `.env` (used automatically by `PatientGraphManager`).
   - **Concurrency note:** `PatientGraphManager` guards each `patient_id` with a per-ID `threading.Lock` using short-lived read/write connections—run the FastAPI backend as a single worker process per `data/patients/` directory to avoid `.rl.wal` lock contention.
 
@@ -101,7 +94,7 @@ Both `data/processed/` and `data/patients/` are excluded in [.gitignore](.gitign
 
 ## Rebuilding Databases From Scratch (`Dataset/` -> `.rl`)
 
-Place raw datasets in `Dataset/Raw/` (and `Dataset/drug-drugsfda-0001-of-0001.json` for US FDA):
+The scraped Indonesian pharmacy catalog (`Dataset/Raw/k24klik_products.jsonl` and `.csv`, `~2.7 MB`) is already included in git so collaborators never need to re-scrape Apotek K24. Large Kaggle CSVs and `Dataset/drug-drugsfda-0001-of-0001.json` (`120.1 MB`, above GitHub's `100 MB` file cap) stay gitignored—download them only if rebuilding from scratch:
 
 ### Dataset Sources
 - **DrugBank 5.1.10 (`drugbank_clean.csv`)** — [Kaggle: devildev89/drug-bank-5110](https://www.kaggle.com/datasets/devildev89/drug-bank-5110)
@@ -174,6 +167,6 @@ Place raw datasets in `Dataset/Raw/` (and `Dataset/drug-drugsfda-0001-of-0001.js
 - `backend/` — FastAPI app (`app.py`), Pydantic request models (`schemas.py`), MCP stdio bridge (`mcp_bridge.py`), demo credentials (`doctors.json`)
 - `frontend/` — React + Vite clinical portal (`src/components/`, compiled assets in `dist/`)
 - `scripts/` — Ingestion, patient graph manager (`patient_graph_manager.py`), branch-and-bound swap optimizer (`regimen_optimizer.py`), country formulary manager (`formulary_manager.py`), MCP server (`mcp_server.py`), orchestrator (`clinical_orchestrator.py`), and evaluation scripts
-- `data/` — Tracked `.rl` databases (`polypharmacy.rl`, `formularies/us_fda.rl`), trained scorer (`models/mechanistic_risk.joblib`), benchmark fixtures (`benchmark/`), plus gitignored runtime/ETL directories (`patients/`, `processed/`)
+- `data/` — Tracked `.rl` databases (`polypharmacy.rl`, `formularies/us_fda.rl`), starter patient graphs (`patients/demo_cardio_nsaid.rl`, `patients/pt_indonesia_01.rl`), trained scorer (`models/mechanistic_risk.joblib`), benchmark fixtures (`benchmark/`), plus gitignored local/ETL files (`patients/*.rl`, `processed/`)
 - `results/` — Generated evaluation reports and CSV/JSON audit outputs
 - `docs/` — Phase reports, ontology specs, evaluation plan (`docs/evaluation-plan.md`), and S2 report guides
