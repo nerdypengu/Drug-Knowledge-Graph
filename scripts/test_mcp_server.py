@@ -8,6 +8,7 @@ import os
 import shutil
 import sys
 import tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from mcp import ClientSession
@@ -223,6 +224,47 @@ async def run_tests() -> None:
                 )
                 assert r_sub["latest_audit"] is not None
                 assert any(e["type"] == "ESCALATED_RISK" for e in r_sub["edges"])
+
+                # Retire Amiodarone recently -> PAST_MED triggers washout conflict via MCP check_direct_conflicts
+                stopped_3d = (datetime.now(timezone.utc) - timedelta(days=3)).replace(microsecond=0).isoformat()
+                r_retire = parse_tool_json(
+                    await session.call_tool(
+                        "upsert_patient_clinical_state",
+                        {
+                            "patient_id": "smoke_pt_1",
+                            "remove_drugs": [
+                                {"name": "Amiodarone", "outcome": "switched", "stop_reason": "Switching rhythm drug", "stopped_at": stopped_3d}
+                            ],
+                            "turn": 2,
+                        },
+                    )
+                )
+                assert "amiodarone" not in r_retire["patient"]["active_drug_norms"]
+                assert "amiodarone" in r_retire["patient"]["washout_drug_norms"]
+                r_wash_cq1 = parse_tool_json(
+                    await session.call_tool("check_direct_conflicts", {"patient_id": "smoke_pt_1"})
+                )
+                assert any(c.get("washout_triggered") for c in r_wash_cq1["conflicts"]), r_wash_cq1
+
+                # Expire Aspirin outside any washout -> Aspirin completed PAST_MED must NOT appear in check_direct_conflicts
+                r_stop_asa = parse_tool_json(
+                    await session.call_tool(
+                        "upsert_patient_clinical_state",
+                        {
+                            "patient_id": "smoke_pt_1",
+                            "remove_drugs": [{"name": "Aspirin", "stop_reason": "Completed course"}],
+                            "turn": 3,
+                        },
+                    )
+                )
+                assert "acetylsalicylic acid" not in r_stop_asa["patient"]["active_drug_norms"]
+                r_post_asa = parse_tool_json(
+                    await session.call_tool("check_direct_conflicts", {"patient_id": "smoke_pt_1"})
+                )
+                assert all(
+                    "acetylsalicylic acid" not in (c.get("norm_a"), c.get("norm_b"))
+                    for c in r_post_asa["conflicts"]
+                )
 
                 # Open-World Mechanistic Scorer
                 r_mech = parse_tool_json(
