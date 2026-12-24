@@ -6,8 +6,12 @@ Offline-first clinical decision-support and polypharmacy auditing workbench buil
 
 1. **Layer 1 — Universal Biomedical KG (`data/polypharmacy.rl`, tracked in git):**
    DrugBank 5.1.10 drugs (`476`), DDI `InteractionEvent` nodes, mechanisms, adverse effects, metabolic enzymes, protein targets, disease indications, and food/supplement interactions, paired with Indonesian Apotek K24 `LocalProduct` nodes (`< 50 MB`).
-2. **Layer 2 — Portable Patient Clinical Graph (`data/patients/{patient_id}.rl`, gitignored):**
-   Isolated per-patient `.rl` graph storing clinician ownership (`doctor_id`), active medications with prescribing rationale (`ACTIVE_MED.reason`), diagnoses, renal `eGFR`, allergies, past adverse effects, and `AuditTrace`. Portable across countries and formularies.
+2. **Layer 2 — Portable Patient Clinical Graph (`data/patients/{patient_id}.rl`, tracked starter profiles + gitignored runtime profiles):**
+   Isolated per-patient `.rl` graph storing clinician ownership (`doctor_id`), diagnoses (`HAS_CONDITION`), renal `eGFR`, allergies (`ALLERGIC_TO`), past adverse effects (`PRIOR_ADE`), `AuditTrace`, and **typed temporal medication partitioning**:
+   - **Active vs. Historical Separation:** Current regimens sit strictly on `(:Patient)-[:ACTIVE_MED]->(:DrugRef)` edges, while discontinued/completed courses move onto multi-episode `(:Patient)-[:PAST_MED {episode_id, started_at, stopped_at, outcome, stop_reason, washout_days}]->(:DrugRef)` edges so completed drugs never trigger false-positive live DDIs.
+   - **Consequence Promotion:** Retiring an `ACTIVE_MED` with a `stop_reason` indicating intolerance/toxicity automatically promotes a permanent `[:PRIOR_ADE]->(:AdverseEffectRef)` edge, while hypersensitivity/allergy promotes `[:ALLERGIC_TO]->(:AllergyRef)` (blocking future re-prescription).
+   - **Pharmacokinetic Washout Windows (`WASHOUT_WINDOW_DAYS`):** Long half-life / irreversible drugs (e.g., Amiodarone `42d`, Fluoxetine `35d`, Chloroquine/Hydroxychloroquine `30d`, Leflunomide `28d`, Phenobarbital `21d`, MAO inhibitors `14d`) remain federated into live DDI checks and fixed optimizer constraints only while `(now - stopped_at) < washout_days`, becoming purely archival once expired.
+   Portable across countries and formularies.
 3. **Layer 3 — Pluggable Country Formulary (`ID` vs `US` vs `GLOBAL`):**
    - **Indonesia (`ID`):** Apotek K24 commercial retail products linked inside `data/polypharmacy.rl` (IDR per-unit pricing, BPOM/KFA metadata).
    - **United States (`US`):** Isolated openFDA Drugs@FDA catalog in `data/formularies/us_fda.rl` (tracked in git; `375` matched DrugBank drugs across `14,610` active `CountryProduct` links).
@@ -129,7 +133,7 @@ The scraped Indonesian pharmacy catalog (`Dataset/Raw/k24klik_products.jsonl` an
 ## Testing & Evaluation Suites
 
 ```powershell
-# Unit & MCP integration tests (uses temporary patient directories via RELATE_PATIENTS_DIR)
+# Unit & MCP integration tests (uses temporary patient directories; covers grounding, escalation, PAST_MED separation, consequence promotion, and washout windows)
 .\.venv\Scripts\python.exe scripts\test_patient_graph_manager.py
 .\.venv\Scripts\python.exe scripts\test_mcp_server.py
 
@@ -165,7 +169,8 @@ The scraped Indonesian pharmacy catalog (`Dataset/Raw/k24klik_products.jsonl` an
 ## Project Layout
 
 - `backend/` — FastAPI app (`app.py`), Pydantic request models (`schemas.py`), MCP stdio bridge (`mcp_bridge.py`), demo credentials (`doctors.json`)
-- `frontend/` — React + Vite clinical portal (`src/components/`, compiled assets in `dist/`)
+- `frontend/` — React + Vite clinical portal (`src/components/`, compiled assets in `dist/`, including interactive `ACTIVE_MED` / `PAST_MED` / washout graph rendering)
+- `pyproject.toml` — Package metadata and `[tool.pyright]` `extraPaths` configuration for `.venv` + `scripts/` import resolution
 - `scripts/` — Ingestion, patient graph manager (`patient_graph_manager.py`), branch-and-bound swap optimizer (`regimen_optimizer.py`), country formulary manager (`formulary_manager.py`), MCP server (`mcp_server.py`), orchestrator (`clinical_orchestrator.py`), and evaluation scripts
 - `data/` — Tracked `.rl` databases (`polypharmacy.rl`, `formularies/us_fda.rl`), starter patient graphs (`patients/demo_cardio_nsaid.rl`, `patients/pt_indonesia_01.rl`), trained scorer (`models/mechanistic_risk.joblib`), benchmark fixtures (`benchmark/`), plus gitignored local/ETL files (`patients/*.rl`, `processed/`)
 - `results/` — Generated evaluation reports and CSV/JSON audit outputs
