@@ -22,7 +22,7 @@ class PatientCreateRequest(BaseModel):
 
 class PatientStateRequest(BaseModel):
     add_drugs: list[str | dict[str, Any]] | None = None
-    remove_drugs: list[str] | None = None
+    remove_drugs: list[str | dict[str, Any]] | None = None
     conditions: list[str] | None = None
     remove_conditions: list[str] | None = None
     prior_adverse_effects: list[str | dict[str, Any]] | None = None
@@ -33,6 +33,9 @@ class PatientStateRequest(BaseModel):
     drug_reason: str | None = None
     doctor_id: str | None = None
     doctor_name: str | None = None
+    stop_reason: str | None = None
+    stop_outcome: str | None = None
+    stopped_at: str | None = None
 
 
 class MechanisticPairRequest(BaseModel):

@@ -22,8 +22,9 @@ SCRIPTS_DIR = ROOT_DIR / "scripts"
 FRONTEND_DIR = ROOT_DIR / "frontend"
 DOCTORS_JSON_PATH = ROOT_DIR / "backend" / "doctors.json"
 
-if str(SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPTS_DIR))
+for _p in (str(ROOT_DIR), str(SCRIPTS_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 from backend.mcp_bridge import (  # noqa: E402
     DEFAULT_DB_PATH,
@@ -38,7 +39,7 @@ from backend.schemas import (  # noqa: E402
     ChatRequest,
     CypherRequest,
     DietaryRequest,
-        K24LookupRequest,
+    K24LookupRequest,
     LoginRequest,
     MechanisticPairRequest,
     OptimizeRequest,
@@ -216,6 +217,8 @@ def get_dashboard(
             {
                 **item,
                 "active_drugs_detail": p_info.get("active_drugs") or [],
+                "past_drug_count": len(p_info.get("past_drugs") or []),
+                "washout_count": len(p_info.get("washout_drugs") or []),
                 "conflict_count": conflict_cnt,
                 "escalated_count": esc_cnt,
                 "is_governed": is_governed,
@@ -328,6 +331,9 @@ def update_patient_state(patient_id: str, body: PatientStateRequest, request: Re
         "drug_reason": body.drug_reason,
         "doctor_id": body.doctor_id,
         "doctor_name": body.doctor_name,
+        "stop_reason": body.stop_reason,
+        "stop_outcome": body.stop_outcome,
+        "stopped_at": body.stopped_at,
     }
     t_up = bridge.call_tool("upsert_patient_clinical_state", args)
     if t_up["is_error"]:
