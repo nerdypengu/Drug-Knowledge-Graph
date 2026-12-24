@@ -5,6 +5,8 @@ const NODE_STYLES = {
   Patient: { fill: "#0f172a", stroke: "#0f172a", text: "#ffffff" },
   DrugCenter: { fill: "#0f52ba", stroke: "#0f52ba", text: "#ffffff" },
   DrugRef: { fill: "#eff6ff", stroke: "#2563eb", text: "#1e3a8a" },
+  PastDrugRef: { fill: "#f8fafc", stroke: "#64748b", text: "#475569" },
+  WashoutDrugRef: { fill: "#fef3c7", stroke: "#b45309", text: "#92400e" },
   SwapCandidate: { fill: "#f0fdf4", stroke: "#16a34a", text: "#166534" },
   ConditionRef: { fill: "#f5f3ff", stroke: "#7c3aed", text: "#5b21b6" },
   TherapeuticCategory: { fill: "#f5f3ff", stroke: "#7c3aed", text: "#5b21b6" },
@@ -323,6 +325,10 @@ export default function InteractiveGraphCanvas({
                 col = "#dc2626";
                 marker = "url(#arr-red)";
                 dash = "4 2";
+              } else if (e.type === "PAST_MED") {
+                col = e.meta?.in_washout ? "#b45309" : "#64748b";
+                marker = e.meta?.in_washout ? "url(#arr-amber)" : "";
+                dash = "4 3";
               }
               const dx = p2.x - p1.x;
               const dy = p2.y - p1.y;
@@ -332,7 +338,14 @@ export default function InteractiveGraphCanvas({
               const lx = p1.x + dx * 0.54;
               const ly = p1.y + dy * 0.54;
               const isSel = selectedId === `edge_${idx}`;
-              const lblText = e.type === "ACTIVE_MED" && e.meta?.reason ? `MED: ${shortText(e.meta.reason, 16)}` : e.type;
+              const lblText =
+                e.type === "ACTIVE_MED" && e.meta?.reason
+                  ? `MED: ${shortText(e.meta.reason, 16)}`
+                  : e.type === "PAST_MED"
+                  ? e.meta?.in_washout
+                    ? `WASHOUT: ${Math.round(e.meta.washout_remaining_days || 0)}d`
+                    : `PAST: ${shortText(e.meta?.outcome || "completed", 12)}`
+                  : e.type;
               const bw = Math.max(54, lblText.length * 5.8 + 12);
 
               return (
@@ -345,8 +358,8 @@ export default function InteractiveGraphCanvas({
                     stroke={col}
                     strokeWidth={isSel ? 3 : 1.6}
                     strokeDasharray={dash || undefined}
-                    markerEnd={marker}
-                    opacity={0.85}
+                    markerEnd={marker || undefined}
+                    opacity={e.type === "PAST_MED" && !e.meta?.in_washout ? 0.65 : 0.85}
                   />
                   {showLabels && (
                     <g>
@@ -373,7 +386,8 @@ export default function InteractiveGraphCanvas({
             const qy = my + (vy / vlen) * bow;
             const bx = 0.25 * p1.x + 0.5 * qx + 0.25 * p2.x;
             const by = 0.25 * p1.y + 0.5 * qy + 0.25 * p2.y;
-            const relText = isEsc ? "ESCALATED" : e.meta?.severity === "Major" ? "MAJOR DDI" : "DDI";
+            const baseRel = isEsc ? "ESCALATED" : e.meta?.severity === "Major" ? "MAJOR DDI" : "DDI";
+            const relText = e.meta?.washout_triggered ? `${baseRel} (WASHOUT)` : baseRel;
             const bw = Math.max(54, relText.length * 6.2 + 12);
             const isSel = selectedId === `edge_${idx}`;
 

@@ -124,7 +124,14 @@ export default function PatientWorkspaceView({
 
   async function removeMed(drugName) {
     if (!activePatientId) return;
-    const resp = await api.updatePatientState(activePatientId, { remove_drugs: [drugName] });
+    const stopReason = window.prompt(
+      `Discontinue ${drugName}? Optional stop reason (e.g., "completed course", "bleeding intolerance", or "hypersensitivity rash"):`,
+      "completed course"
+    );
+    if (stopReason === null) return;
+    const resp = await api.updatePatientState(activePatientId, {
+      remove_drugs: [{ name: drugName, stop_reason: stopReason.trim() }],
+    });
     if (resp.trace) onAppendTrace(resp.trace);
     setOptimization(null);
     await loadPatient(activePatientId);
@@ -147,7 +154,11 @@ export default function PatientWorkspaceView({
   async function applySwap(swaps) {
     if (!activePatientId || !swaps?.length) return;
     const resp = await api.updatePatientState(activePatientId, {
-      remove_drugs: swaps.map((s) => s.from_drug),
+      remove_drugs: swaps.map((s) => ({
+        name: s.from_drug,
+        outcome: "switched",
+        stop_reason: s.reason || `Swapped to ${s.to_drug}`,
+      })),
       add_drugs: swaps.map((s) => ({ name: s.to_drug, reason: `Swapped from ${s.from_drug}: ${s.reason}` })),
       turn: chatHistory.length + 1,
     });
@@ -279,6 +290,27 @@ export default function PatientWorkspaceView({
             </div>
 
             <div style={{ marginBottom: 10 }}>
+              <div className="muted" style={{ marginBottom: 4 }}>Past Medications &amp; Washout</div>
+              {(p.past_drugs || []).length ? (
+                <div style={{ display: "grid", gap: 4 }}>
+                  {p.past_drugs.slice(0, 5).map((pm) => (
+                    <div key={pm.episode_id || `${pm.norm_name}-${pm.stopped_at}`} className="row-box" style={{ marginBottom: 0, padding: "5px 8px" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                        <span style={{ fontWeight: 600, fontSize: 12 }}>{pm.name}</span>
+                        <span className={`tag ${pm.in_washout ? "tag-warn" : ""}`}>
+                          {pm.in_washout ? `Washout ${pm.washout_remaining_days}d` : (pm.outcome || "completed")}
+                        </span>
+                      </div>
+                      {pm.stop_reason && <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>Stopped: {pm.stop_reason}</div>}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="muted">No past medications.</div>
+              )}
+            </div>
+
+            <div style={{ marginBottom: 10 }}>
               <div className="muted" style={{ marginBottom: 4 }}>Diagnoses</div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                 {(p.conditions || []).length
@@ -343,10 +375,21 @@ export default function PatientWorkspaceView({
                     <strong>{selectedGraphItem.data.label}</strong>
                     <span className="tag">{selectedGraphItem.data.kind}</span>
                   </div>
-                  {(selectedGraphItem.data.kind === "DrugRef" || selectedGraphItem.data.kind === "SwapCandidate") && (
+                  {(selectedGraphItem.data.kind === "DrugRef" ||
+                    selectedGraphItem.data.kind === "SwapCandidate" ||
+                    selectedGraphItem.data.kind === "PastDrugRef" ||
+                    selectedGraphItem.data.kind === "WashoutDrugRef") && (
                     <div style={{ marginTop: 6, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                       {selectedGraphItem.data.meta?.reason && (
                         <span className="muted">Reason: <strong>{selectedGraphItem.data.meta.reason}</strong></span>
+                      )}
+                      {selectedGraphItem.data.meta?.stop_reason && (
+                        <span className="muted">Stop Reason: <strong>{selectedGraphItem.data.meta.stop_reason}</strong></span>
+                      )}
+                      {selectedGraphItem.data.meta?.in_washout && (
+                        <span className="tag tag-warn">
+                          Active Washout ({selectedGraphItem.data.meta.washout_remaining_days}d of {selectedGraphItem.data.meta.washout_days}d left)
+                        </span>
                       )}
                       <button
                         type="button"

@@ -103,8 +103,24 @@ export default function PrescribeView({
 
   async function removeMedication(name) {
     if (!activePatientId) return;
-    const resp = await api.updatePatientState(activePatientId, { remove_drugs: [name] });
+    const stopReasonInput = window.prompt(
+      `Discontinue ${name}? Enter optional stop reason (e.g., "completed course", "GI bleeding / intolerance", or "hypersensitivity rash"):`,
+      "completed course"
+    );
+    if (stopReasonInput === null) return;
+    const resp = await api.updatePatientState(activePatientId, {
+      remove_drugs: [{ name, stop_reason: stopReasonInput.trim() }],
+    });
     if (resp.trace) onAppendTrace(resp.trace);
+    const promos = resp.upsert?.grounding?.promoted_consequences || [];
+    if (promos.length) {
+      const pTxt = promos
+        .map((pr) => (pr.type === "ALLERGIC_TO" ? `Allergy to ${pr.drug}` : `Prior ADE (${pr.adverse_effect})`))
+        .join(", ");
+      setDiag({ kind: "warn", text: `${name} moved to PAST_MED. Promoted safety rule: ${pTxt}.` });
+    } else {
+      setDiag({ kind: "safe", text: `${name} retired from ACTIVE_MED to PAST_MED.` });
+    }
     await loadPatient(activePatientId);
     onDashboardChanged();
   }
@@ -299,6 +315,27 @@ export default function PrescribeView({
                 </div>
               ) : (
                 <div className="muted">No active medications.</div>
+              )}
+            </div>
+
+            <div style={{ marginBottom: 12 }}>
+              <div className="muted" style={{ marginBottom: 5 }}>Past Medications &amp; Washout History</div>
+              {(p.past_drugs || []).length ? (
+                <div style={{ display: "grid", gap: 5 }}>
+                  {p.past_drugs.slice(0, 6).map((pm) => (
+                    <div key={pm.episode_id || `${pm.norm_name}-${pm.stopped_at}`} className="row-box" style={{ marginBottom: 0, padding: "6px 9px" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                        <span style={{ fontWeight: 600, fontSize: 12.5 }}>{pm.name}</span>
+                        <span className={`tag ${pm.in_washout ? "tag-warn" : ""}`}>
+                          {pm.in_washout ? `Washout ${pm.washout_remaining_days}d` : (pm.outcome || "completed")}
+                        </span>
+                      </div>
+                      {pm.stop_reason && <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>Stop reason: {pm.stop_reason}</div>}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="muted">No discontinued medications recorded.</div>
               )}
             </div>
 
