@@ -17,3 +17,10 @@ mcp = [
     "mcp>=1.0.0",
 ]
 
+[tool.pyright]
+extraPaths = [".", "scripts"]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.11"
+
+
