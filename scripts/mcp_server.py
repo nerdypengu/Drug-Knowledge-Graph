@@ -175,7 +175,7 @@ def _resolve_drugs_with_optional_patient(
         return list(drugs or []), None, None
     mgr = _get_manager()
     ctx = mgr.get_federated_context(patient_id)
-    effective_drugs = list(drugs) if drugs else list(ctx.active_drug_norms)
+    effective_drugs = list(drugs) if drugs else list(ctx.interactive_drug_norms)
     return effective_drugs, mgr, ctx
 
 
@@ -211,7 +211,8 @@ def check_direct_conflicts(
             WHERE a.norm_name IN $drugs AND b.norm_name IN $drugs AND a.norm_name < b.norm_name
             MATCH (ie)-[:HAS_MECHANISM]->(m:Mechanism)
             OPTIONAL MATCH (ie)-[:CAUSES_EFFECT]->(e:AdverseEffect)
-            RETURN a.name AS drug_a, b.name AS drug_b, ie.severity AS severity,
+            RETURN a.norm_name AS norm_a, a.name AS drug_a,
+                   b.norm_name AS norm_b, b.name AS drug_b, ie.severity AS severity,
                    ie.is_generic_only AS is_generic_only,
                    collect(DISTINCT m.type) AS mechanisms,
                    collect(DISTINCT e.name) AS adverse_effects,
@@ -230,6 +231,12 @@ def check_direct_conflicts(
                 c["escalated"] = False
                 c["effective_severity"] = c.get("severity") or "Unspecified"
                 c["escalation_triggers"] = []
+
+        washout_set = set(ctx.washout_drug_norms) if ctx is not None else set()
+        for c in conflicts:
+            w_hits = [n for n in (str(c.get("norm_a") or ""), str(c.get("norm_b") or "")) if n in washout_set]
+            c["washout_triggered"] = bool(w_hits)
+            c["washout_drugs"] = w_hits
 
         return {
             "patient_id": patient_id,
@@ -353,7 +360,7 @@ def find_conflict_free_alternatives(
         ctx = mgr.get_federated_context(patient_id)
         excluded_norms = set(ctx.allergy_drug_norms) | set(ctx.suspected_ade_drug_norms)
         if not rem_input:
-            rem_input = list(ctx.active_drug_norms)
+            rem_input = list(ctx.interactive_drug_norms)
 
     with open_readonly_db() as conn:
         target_res, target_unres = resolve_drug_list(conn, [target_drug])
@@ -549,7 +556,7 @@ def find_shared_target_repurposing(
         ctx = mgr.get_federated_context(patient_id)
         excluded_norms = set(ctx.allergy_drug_norms) | set(ctx.suspected_ade_drug_norms)
         if not regimen_input:
-            regimen_input = list(ctx.active_drug_norms)
+            regimen_input = list(ctx.interactive_drug_norms)
 
     with open_readonly_db() as conn:
         if disease_query and disease_query.strip():
@@ -727,7 +734,7 @@ def create_or_load_patient_profile(
 def upsert_patient_clinical_state(
     patient_id: str,
     add_drugs: list[str | dict[str, Any]] | None = None,
-    remove_drugs: list[str] | None = None,
+    remove_drugs: list[str | dict[str, Any]] | None = None,
     conditions: list[str] | None = None,
     remove_conditions: list[str] | None = None,
     prior_adverse_effects: list[str | dict[str, Any]] | None = None,
@@ -738,6 +745,9 @@ def upsert_patient_clinical_state(
     drug_reason: str | None = None,
     doctor_id: str | None = None,
     doctor_name: str | None = None,
+    stop_reason: str | None = None,
+    stop_outcome: str | None = None,
+    stopped_at: str | None = None,
 ) -> dict[str, Any]:
     """Ground free-text drugs, conditions, ADEs, and allergies against polypharmacy.rl and commit to patient store."""
     mgr = _get_manager()
@@ -755,6 +765,9 @@ def upsert_patient_clinical_state(
         drug_reason=drug_reason,
         doctor_id=doctor_id,
         doctor_name=doctor_name,
+        stop_reason=stop_reason,
+        stop_outcome=stop_outcome,
+        stopped_at=stopped_at,
     )
 
 

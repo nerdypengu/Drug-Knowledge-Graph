@@ -126,6 +126,12 @@ class RegimenOptimizer:
         orig_norms = [str(d["norm_name"]) for d in resolved]
         orig_set = set(orig_norms)
 
+        washout_entries = [
+            w for w in (ctx.washout_drugs if ctx else []) if str(w["norm_name"]) not in orig_set
+        ]
+        washout_norms = [str(w["norm_name"]) for w in washout_entries]
+        washout_name_by_norm = {str(w["norm_name"]): str(w["name"]) for w in washout_entries}
+
         with relate.connect(str(self.kb_path), read_only=True) as conn:
             # 1. Fetch same-category approved candidates for each slot
             for d in resolved:
@@ -184,7 +190,7 @@ class RegimenOptimizer:
                     cnorm = str(pr["norm_name"])
                     if cnorm in allergy_set or cnorm in suspected_ade_set:
                         continue
-                    if cnorm in orig_set and cnorm != orig_norm:
+                    if (cnorm in orig_set and cnorm != orig_norm) or cnorm in washout_name_by_norm:
                         continue
                     cand_dis = set(pr["dis_norms"] or [])
                     shared_dis_cnt = len(target_diseases & cand_dis)
@@ -228,8 +234,8 @@ class RegimenOptimizer:
                         break
                 slots.append(options)
 
-            # 2. Fetch all pairwise InteractionEvents and shared Enzymes among all candidates
-            all_cand_norms = sorted({opt.norm_name for slot in slots for opt in slot})
+            # 2. Fetch all pairwise InteractionEvents and shared Enzymes among candidates + active washout drugs
+            all_cand_norms = sorted({opt.norm_name for slot in slots for opt in slot} | set(washout_norms))
 
             ddi_rows = conn.execute(
                 """
@@ -334,6 +340,32 @@ class RegimenOptimizer:
                                 "severity": info["severity"],
                                 "effective_severity": info["effective_severity"],
                                 "effects": info["effects"],
+                                "washout_triggered": False,
+                            }
+                        )
+
+            # Include pharmacokinetic washout windows from recently discontinued PAST_MED drugs
+            for opt in chosen:
+                for w_norm in washout_norms:
+                    k = _pk(opt.norm_name, w_norm)
+                    enz_c = pair_enzymes.get(k, 0)
+                    enz_total += enz_c
+                    ddi_score += pair_weight.get(k, 0.0)
+                    info = ddi_info.get(k)
+                    if info is not None:
+                        conflict_cnt += 1
+                        if info["escalated"]:
+                            escalated_cnt += 1
+                        for ef in info["effects"]:
+                            eff_pair_counts[ef] = eff_pair_counts.get(ef, 0) + 1
+                        remaining_conflicts.append(
+                            {
+                                "drug_a": opt.name,
+                                "drug_b": f"{washout_name_by_norm[w_norm]} (washout)",
+                                "severity": info["severity"],
+                                "effective_severity": info["effective_severity"],
+                                "effects": info["effects"],
+                                "washout_triggered": True,
                             }
                         )
 
@@ -409,6 +441,8 @@ class RegimenOptimizer:
                         added_cost += LOCAL_UNAVAILABLE_CAND_PENALTY
                     for prev in current:
                         added_cost += pair_weight.get(_pk(opt.norm_name, prev.norm_name), 0.0)
+                    for w_norm in washout_norms:
+                        added_cost += pair_weight.get(_pk(opt.norm_name, w_norm), 0.0)
 
                     next_cost = partial_cost + added_cost
                     if next_cost >= best_score - 1e-9:
@@ -550,6 +584,7 @@ class RegimenOptimizer:
                 **baseline_eval,
             },
             "pareto_plans": pareto_plans,
+            "washout_drugs": washout_entries,
             "audit_trace": audit_trace,
         }
 
