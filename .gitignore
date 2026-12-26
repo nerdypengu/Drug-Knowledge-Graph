@@ -31,4 +31,5 @@ frontend/node_modules/
 
 # Local report drafts and Word submissions
 docs/laporan/
+results/viz/
 
