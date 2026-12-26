@@ -17,5 +17,5 @@
 | Degree_Only_Baseline | 120 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0094 | 0.5117 | 0.0093 |
 
 ## 3. Indonesian Apotek K24 Entity-Linking Audit Export
-- Total scraped: **963** | Linked to DrugBank nodes: **788**
+- Total scraped: **963** | Linked to DrugBank nodes: **812**
 - Stratified sample exported for manual audit: `D:\Tugas Kuliah\S2\Graf\RelateDB\results\k24_linking_audit.csv` (80 rows)
