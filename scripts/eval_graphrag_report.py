@@ -125,10 +125,17 @@ def compute_em_f1_hit1(prediction: str, gold_answers: list[str]) -> tuple[int, f
     return em, round(best_f1, 4), hit1
 
 
-def build_stratified_10_questions(db_path: Path = DEFAULT_DB_PATH, seed: int = 42) -> list[dict[str, Any]]:
-    """Construct the 10 stratified clinician questions with deterministic ground truth from polypharmacy.rl."""
-    with relate.connect(str(db_path), read_only=True) as conn:
-        # Q1: 1-hop DDI severity & mechanism (Warfarin + Amiodarone)
+def _retrieve_question_record(
+    qid: str,
+    conn: Any,
+    db_path: Path,
+    patients_dir: Path,
+    record_audit: bool = False,
+) -> dict[str, Any]:
+    """Run live RelateDB Cypher/optimizer retrieval for one benchmark question (Q01-Q10)."""
+    norm_qid = qid.strip().upper()
+
+    if norm_qid == "Q01":
         q1_row = conn.execute(
             """
             MATCH (a:Drug {norm_name: 'warfarin'})-[:PARTICIPATES_IN]->(ie:InteractionEvent)<-[:PARTICIPATES_IN]-(b:Drug {norm_name: 'amiodarone'})
@@ -137,8 +144,21 @@ def build_stratified_10_questions(db_path: Path = DEFAULT_DB_PATH, seed: int = 4
             LIMIT 1
             """
         ).fetchone()
+        return {
+            "id": "Q01",
+            "scenario_type": "Fakta 1-hop",
+            "question": "Dalam basis pengetahuan RelateDB, apa tingkat keparahan (severity) dan mekanisme interaksi langsung antara Warfarin dan Amiodarone?",
+            "gold_answers": [
+                f"{q1_row['sev']} ({', '.join(q1_row['mechs'])})",
+                f"{q1_row['sev']} - {', '.join(q1_row['mechs'])}",
+                str(q1_row["sev"]),
+            ],
+            "entities": ["warfarin", "amiodarone"],
+            "context_1hop": f"Drug: Warfarin; Drug: Amiodarone; InteractionEvent(severity={q1_row['sev']}, description={q1_row['desc']})",
+            "context_full": f"(Warfarin)-[:PARTICIPATES_IN]->(InteractionEvent {{severity: '{q1_row['sev']}', description: '{q1_row['desc']}'}})<-[:PARTICIPATES_IN]-(Amiodarone); Mechanism: {q1_row['mechs']}",
+        }
 
-        # Q2: 1-hop Dietary conflict (Simvastatin + Grapefruit)
+    if norm_qid == "Q02":
         q2_row = conn.execute(
             """
             MATCH (d:Drug {norm_name: 'simvastatin'})-[rel:INTERACTS_WITH_FOOD]->(f:FoodOrSupplement {name: 'Grapefruit'})
@@ -146,8 +166,17 @@ def build_stratified_10_questions(db_path: Path = DEFAULT_DB_PATH, seed: int = 4
             LIMIT 1
             """
         ).fetchone()
+        return {
+            "id": "Q02",
+            "scenario_type": "Fakta 1-hop",
+            "question": "Apakah efek interaksi makanan/suplemen antara Simvastatin dan Grapefruit menurut graf RelateDB?",
+            "gold_answers": [str(q2_row["desc"]), "Grapefruit meningkatkan kadar serum dan risiko toksisitas Simvastatin"],
+            "entities": ["simvastatin"],
+            "context_1hop": f"(Simvastatin)-[:INTERACTS_WITH_FOOD {{description: '{q2_row['desc']}'}}]->(Grapefruit)",
+            "context_full": f"(Simvastatin)-[:INTERACTS_WITH_FOOD {{description: '{q2_row['desc']}'}}]->(FoodOrSupplement: Grapefruit)",
+        }
 
-        # Q3: 1-hop Indonesian Apotek K24 cheapest in-stock product for Warfarin
+    if norm_qid == "Q03":
         q3_rows = conn.execute(
             """
             MATCH (lp:LocalProduct)-[:CONTAINS_ACTIVE_INGREDIENT]->(d:Drug {norm_name: 'warfarin'})
@@ -157,16 +186,37 @@ def build_stratified_10_questions(db_path: Path = DEFAULT_DB_PATH, seed: int = 4
             LIMIT 5
             """
         ).fetchall()
+        return {
+            "id": "Q03",
+            "scenario_type": "Fakta 1-hop",
+            "question": "Sebutkan nama produk komersial Warfarin termurah yang berstatus InStock di Apotek K24 Indonesia beserta harga per unitnya (dalam Rp).",
+            "gold_answers": [
+                f"{q3_rows[0]['pname']} (Rp {q3_rows[0]['price']} / {q3_rows[0]['unit']})",
+                str(q3_rows[0]["pname"]),
+            ],
+            "entities": ["warfarin"],
+            "context_1hop": "LocalProducts for Warfarin: " + "; ".join(f"{r['pname']} [Rp {r['price']}/{r['unit']}, {r['brand']}]" for r in q3_rows),
+            "context_full": "K24 LocalProduct->Drug(Warfarin): " + "; ".join(f"{r['pname']} | price_idr={r['price']} | unit={r['unit']} | brand={r['brand']}" for r in q3_rows),
+        }
 
-        # Q4: 2-hop Shared Enzyme PK collision (Ketoconazole + Rifampicin)
+    if norm_qid == "Q04":
         q4_row = conn.execute(
             """
             MATCH (a:Drug {norm_name: 'ketoconazole'})-[:METABOLIZED_BY]->(e:Enzyme)<-[:METABOLIZED_BY]-(b:Drug {norm_name: 'rifampicin'})
             RETURN count(DISTINCT e) AS cnt, collect(DISTINCT e.bioentity_id) AS eids
             """
         ).fetchone()
+        return {
+            "id": "Q04",
+            "scenario_type": "Multi-hop (2-hop)",
+            "question": "Berapa jumlah enzim metabolik (Enzyme) yang dipakai bersama oleh Ketoconazole dan Rifampicin dalam graf RelateDB?",
+            "gold_answers": [str(q4_row["cnt"]), f"{q4_row['cnt']} enzim"],
+            "entities": ["ketoconazole", "rifampicin"],
+            "context_1hop": "Ketoconazole & Rifampicin are both Drug nodes in polypharmacy.rl (1-hop DDI exists).",
+            "context_full": f"(Ketoconazole)-[:METABOLIZED_BY]->(Enzyme)<-[:METABOLIZED_BY]-(Rifampicin): shared_count={q4_row['cnt']}, enzyme_ids={q4_row['eids']}",
+        }
 
-        # Q5: 2-hop Toxicity convergence (>= 2 pairs in Warfarin, Aspirin, Amiodarone)
+    if norm_qid == "Q05":
         q5_rows = conn.execute(
             """
             MATCH (a:Drug)-[:PARTICIPATES_IN]->(ie:InteractionEvent)<-[:PARTICIPATES_IN]-(b:Drug)
@@ -180,8 +230,17 @@ def build_stratified_10_questions(db_path: Path = DEFAULT_DB_PATH, seed: int = 4
             ORDER BY pair_count DESC, eff
             """
         ).fetchall()
+        return {
+            "id": "Q05",
+            "scenario_type": "Multi-hop (2-hop)",
+            "question": "Efek samping (AdverseEffect) apa yang mengalami konvergensi (>= 2 pasangan obat) pada kombinasi Warfarin, Aspirin, dan Amiodarone?",
+            "gold_answers": [", ".join(str(r["eff"]) for r in q5_rows)] + [str(r["eff"]) for r in q5_rows],
+            "entities": ["warfarin", "acetylsalicylic acid", "amiodarone"],
+            "context_1hop": "Direct 1-hop pairs: Warfarin+Aspirin, Warfarin+Amiodarone, Aspirin+Amiodarone.",
+            "context_full": "2-hop Toxicity Convergence (>=2 pairs): " + "; ".join(f"{r['eff']} ({r['pair_count']} pairs: {r['pairs']})" for r in q5_rows),
+        }
 
-        # Q6: 2-hop Zero-conflict same-class substitute for Amiodarone
+    if norm_qid == "Q06":
         q6_rows = conn.execute(
             """
             MATCH (t:Drug {norm_name: 'amiodarone'})-[:BELONGS_TO]->(c:TherapeuticCategory)<-[:BELONGS_TO]-(cand:Drug)
@@ -194,8 +253,17 @@ def build_stratified_10_questions(db_path: Path = DEFAULT_DB_PATH, seed: int = 4
             ORDER BY deg DESC, sub
             """
         ).fetchall()
+        return {
+            "id": "Q06",
+            "scenario_type": "Multi-hop (2-hop)",
+            "question": "Sebutkan obat substitusi disetujui (approved) di kelas terapeutik yang sama dengan Amiodarone yang memiliki 0 konflik interaksi dengan Warfarin, Aspirin, Simvastatin, dan Omeprazole.",
+            "gold_answers": [", ".join(str(r["sub"]) for r in q6_rows)] + [str(r["sub"]) for r in q6_rows],
+            "entities": ["amiodarone", "warfarin", "acetylsalicylic acid", "simvastatin", "omeprazole"],
+            "context_1hop": "Amiodarone belongs to Antiarrhythmics, class III.",
+            "context_full": "CQ4 0-conflict approved substitutes for Amiodarone: " + "; ".join(f"{r['sub']} (degree={r['deg']}, class={r['cats']})" for r in q6_rows),
+        }
 
-        # Q7: 3+ hop Polypharmacy-safe repurposing for Hypertension
+    if norm_qid == "Q07":
         q7_rows = conn.execute(
             """
             MATCH (known:Drug)-[:INDICATED_FOR]->(dis:Disease)
@@ -213,118 +281,7 @@ def build_stratified_10_questions(db_path: Path = DEFAULT_DB_PATH, seed: int = 4
             LIMIT 5
             """
         ).fetchall()
-
-        # Q8: Comparison of Pantoprazole vs Dexlansoprazole (conflicts with hero regimen + K24 stock)
-        q8_rows = conn.execute(
-            """
-            UNWIND ['pantoprazole', 'dexlansoprazole'] AS cand_norm
-            MATCH (cand:Drug {norm_name: cand_norm})
-            OPTIONAL MATCH (cand)-[:PARTICIPATES_IN]->(:InteractionEvent)<-[:PARTICIPATES_IN]-(o:Drug)
-            WHERE o.norm_name IN ['warfarin', 'acetylsalicylic acid', 'amiodarone', 'simvastatin']
-            WITH cand, collect(DISTINCT o.name) AS conflicts
-            OPTIONAL MATCH (lp:LocalProduct)-[:CONTAINS_ACTIVE_INGREDIENT]->(cand)
-            RETURN cand.name AS drug, size(conflicts) AS conflict_count, conflicts,
-                   count(DISTINCT lp) AS k24_count, min(lp.price_idr) AS min_price
-            """
-        ).fetchall()
-
-        # Q9: Multi-entity aggregation - bottleneck ranking in Hero Regimen
-        q9_rows = conn.execute(
-            """
-            MATCH (a:Drug)-[:PARTICIPATES_IN]->(:InteractionEvent)<-[:PARTICIPATES_IN]-(b:Drug)
-            WHERE a.norm_name IN ['warfarin', 'acetylsalicylic acid', 'amiodarone', 'simvastatin', 'omeprazole']
-              AND b.norm_name IN ['warfarin', 'acetylsalicylic acid', 'amiodarone', 'simvastatin', 'omeprazole']
-              AND a.norm_name <> b.norm_name
-            RETURN a.name AS drug, count(DISTINCT b) AS conflicts, a.degree AS deg
-            ORDER BY conflicts DESC, deg DESC
-            """
-        ).fetchall()
-
-        # Q10: Portable Patient Clinical Graph (pt_indonesia_01.rl) federated with Indonesia Apotek K24 formulary
-        # Demonstrates portability: same patient graph yields different optimal swaps depending on country availability.
-        if BENCH_PATIENTS_DIR.exists():
-            shutil.rmtree(BENCH_PATIENTS_DIR, ignore_errors=True)
-        BENCH_PATIENTS_DIR.mkdir(parents=True, exist_ok=True)
-        mgr = PatientGraphManager(kb_path=db_path, patients_dir=BENCH_PATIENTS_DIR)
-        mgr.create_or_load_patient("pt_indonesia_01", display_name="Pasien Indonesia (Budi)", egfr=52.0)
-        mgr.upsert_clinical_state(
-            patient_id="pt_indonesia_01",
-            add_drugs=["Warfarin", "Simvastatin", "Omeprazole", "Amlodipine"],
-            conditions=["Atrial Fibrillation", "Hypertension", "Peptic Ulcer Disease"],
-            prior_adverse_effects=["Myopathy"],
-        )
-        p_ctx = mgr.get_federated_context("pt_indonesia_01")
-        opt = RegimenOptimizer(kb_path=db_path, patients_dir=BENCH_PATIENTS_DIR)
-        opt_agnostic = opt.optimize_regimen(patient_id="pt_indonesia_01", prefer_k24_available=False, record_audit=False)
-        opt_indonesia = opt.optimize_regimen(patient_id="pt_indonesia_01", prefer_k24_available=True, record_audit=True)
-        ag_swap = next((p["swaps"][0] for p in opt_agnostic["pareto_plans"] if p["budget_label"] == "max_1_swap" and p["swaps"]), None)
-        id_plan = next((p for p in opt_indonesia["pareto_plans"] if p["budget_label"] == "max_1_swap" and p["swaps"]), opt_indonesia["pareto_plans"][0])
-        id_swap = id_plan["swaps"][0]
-        id_top_prod = id_swap["k24_samples"][0] if id_swap.get("k24_samples") else {"product_name": id_swap["to_drug"], "price_idr": id_swap["k24_lowest_price_idr"]}
-
-    questions: list[dict[str, Any]] = [
-        {
-            "id": "Q01",
-            "scenario_type": "Fakta 1-hop",
-            "question": "Dalam basis pengetahuan RelateDB, apa tingkat keparahan (severity) dan mekanisme interaksi langsung antara Warfarin dan Amiodarone?",
-            "gold_answers": [
-                f"{q1_row['sev']} ({', '.join(q1_row['mechs'])})",
-                f"{q1_row['sev']} - {', '.join(q1_row['mechs'])}",
-                str(q1_row["sev"]),
-            ],
-            "entities": ["warfarin", "amiodarone"],
-            "context_1hop": f"Drug: Warfarin; Drug: Amiodarone; InteractionEvent(severity={q1_row['sev']}, description={q1_row['desc']})",
-            "context_full": f"(Warfarin)-[:PARTICIPATES_IN]->(InteractionEvent {{severity: '{q1_row['sev']}', description: '{q1_row['desc']}'}})<-[:PARTICIPATES_IN]-(Amiodarone); Mechanism: {q1_row['mechs']}",
-        },
-        {
-            "id": "Q02",
-            "scenario_type": "Fakta 1-hop",
-            "question": "Apakah efek interaksi makanan/suplemen antara Simvastatin dan Grapefruit menurut graf RelateDB?",
-            "gold_answers": [str(q2_row["desc"]), "Grapefruit meningkatkan kadar serum dan risiko toksisitas Simvastatin"],
-            "entities": ["simvastatin"],
-            "context_1hop": f"(Simvastatin)-[:INTERACTS_WITH_FOOD {{description: '{q2_row['desc']}'}}]->(Grapefruit)",
-            "context_full": f"(Simvastatin)-[:INTERACTS_WITH_FOOD {{description: '{q2_row['desc']}'}}]->(FoodOrSupplement: Grapefruit)",
-        },
-        {
-            "id": "Q03",
-            "scenario_type": "Fakta 1-hop",
-            "question": "Sebutkan nama produk komersial Warfarin termurah yang berstatus InStock di Apotek K24 Indonesia beserta harga per unitnya (dalam Rp).",
-            "gold_answers": [
-                f"{q3_rows[0]['pname']} (Rp {q3_rows[0]['price']} / {q3_rows[0]['unit']})",
-                str(q3_rows[0]["pname"]),
-            ],
-            "entities": ["warfarin"],
-            "context_1hop": "LocalProducts for Warfarin: " + "; ".join(f"{r['pname']} [Rp {r['price']}/{r['unit']}, {r['brand']}]" for r in q3_rows),
-            "context_full": "K24 LocalProduct->Drug(Warfarin): " + "; ".join(f"{r['pname']} | price_idr={r['price']} | unit={r['unit']} | brand={r['brand']}" for r in q3_rows),
-        },
-        {
-            "id": "Q04",
-            "scenario_type": "Multi-hop (2-hop)",
-            "question": "Berapa jumlah enzim metabolik (Enzyme) yang dipakai bersama oleh Ketoconazole dan Rifampicin dalam graf RelateDB?",
-            "gold_answers": [str(q4_row["cnt"]), f"{q4_row['cnt']} enzim"],
-            "entities": ["ketoconazole", "rifampicin"],
-            "context_1hop": f"Ketoconazole & Rifampicin are both Drug nodes in polypharmacy.rl (1-hop DDI exists).",
-            "context_full": f"(Ketoconazole)-[:METABOLIZED_BY]->(Enzyme)<-[:METABOLIZED_BY]-(Rifampicin): shared_count={q4_row['cnt']}, enzyme_ids={q4_row['eids']}",
-        },
-        {
-            "id": "Q05",
-            "scenario_type": "Multi-hop (2-hop)",
-            "question": "Efek samping (AdverseEffect) apa yang mengalami konvergensi (>= 2 pasangan obat) pada kombinasi Warfarin, Aspirin, dan Amiodarone?",
-            "gold_answers": [", ".join(str(r["eff"]) for r in q5_rows)] + [str(r["eff"]) for r in q5_rows],
-            "entities": ["warfarin", "acetylsalicylic acid", "amiodarone"],
-            "context_1hop": "Direct 1-hop pairs: Warfarin+Aspirin, Warfarin+Amiodarone, Aspirin+Amiodarone.",
-            "context_full": "2-hop Toxicity Convergence (>=2 pairs): " + "; ".join(f"{r['eff']} ({r['pair_count']} pairs: {r['pairs']})" for r in q5_rows),
-        },
-        {
-            "id": "Q06",
-            "scenario_type": "Multi-hop (2-hop)",
-            "question": "Sebutkan obat substitusi disetujui (approved) di kelas terapeutik yang sama dengan Amiodarone yang memiliki 0 konflik interaksi dengan Warfarin, Aspirin, Simvastatin, dan Omeprazole.",
-            "gold_answers": [", ".join(str(r["sub"]) for r in q6_rows)] + [str(r["sub"]) for r in q6_rows],
-            "entities": ["amiodarone", "warfarin", "acetylsalicylic acid", "simvastatin", "omeprazole"],
-            "context_1hop": f"Amiodarone belongs to Antiarrhythmics, class III.",
-            "context_full": "CQ4 0-conflict approved substitutes for Amiodarone: " + "; ".join(f"{r['sub']} (degree={r['deg']}, class={r['cats']})" for r in q6_rows),
-        },
-        {
+        return {
             "id": "Q07",
             "scenario_type": "Multi-hop (3+ hop)",
             "question": "Berdasarkan target protein bersama untuk Hipertensi, kandidat drug repurposing peringkat #1 manakah yang aman (0 DDI) terhadap regimen Warfarin, Aspirin, Amiodarone, Simvastatin, dan Omeprazole?",
@@ -338,8 +295,22 @@ def build_stratified_10_questions(db_path: Path = DEFAULT_DB_PATH, seed: int = 4
                     for i, r in enumerate(q7_rows)
                 )
             ),
-        },
-        {
+        }
+
+    if norm_qid == "Q08":
+        q8_rows = conn.execute(
+            """
+            UNWIND ['pantoprazole', 'dexlansoprazole'] AS cand_norm
+            MATCH (cand:Drug {norm_name: cand_norm})
+            OPTIONAL MATCH (cand)-[:PARTICIPATES_IN]->(:InteractionEvent)<-[:PARTICIPATES_IN]-(o:Drug)
+            WHERE o.norm_name IN ['warfarin', 'acetylsalicylic acid', 'amiodarone', 'simvastatin']
+            WITH cand, collect(DISTINCT o.name) AS conflicts
+            OPTIONAL MATCH (lp:LocalProduct)-[:CONTAINS_ACTIVE_INGREDIENT]->(cand)
+            RETURN cand.name AS drug, size(conflicts) AS conflict_count, conflicts,
+                   count(DISTINCT lp) AS k24_count, min(lp.price_idr) AS min_price
+            """
+        ).fetchall()
+        return {
             "id": "Q08",
             "scenario_type": "Perbandingan dua entitas",
             "question": "Bandingkan Pantoprazole dan Dexlansoprazole sebagai pengganti Omeprazole pada pasien dengan Warfarin, Aspirin, Amiodarone, dan Simvastatin dari sisi jumlah konflik DDI dan ketersediaan di Apotek K24 Indonesia.",
@@ -353,8 +324,20 @@ def build_stratified_10_questions(db_path: Path = DEFAULT_DB_PATH, seed: int = 4
                 f"{r['drug']}: regimen_conflicts={r['conflict_count']} (conflicts_with={r['conflicts']}, verified_no_conflict_with={[d for d in ['Warfarin', 'Acetylsalicylic acid', 'Amiodarone', 'Simvastatin'] if d not in set(r['conflicts'])]}), k24_products={r['k24_count']}, lowest_price_idr={r['min_price']}"
                 for r in q8_rows
             ),
-        },
-        {
+        }
+
+    if norm_qid == "Q09":
+        q9_rows = conn.execute(
+            """
+            MATCH (a:Drug)-[:PARTICIPATES_IN]->(:InteractionEvent)<-[:PARTICIPATES_IN]-(b:Drug)
+            WHERE a.norm_name IN ['warfarin', 'acetylsalicylic acid', 'amiodarone', 'simvastatin', 'omeprazole']
+              AND b.norm_name IN ['warfarin', 'acetylsalicylic acid', 'amiodarone', 'simvastatin', 'omeprazole']
+              AND a.norm_name <> b.norm_name
+            RETURN a.name AS drug, count(DISTINCT b) AS conflicts, a.degree AS deg
+            ORDER BY conflicts DESC, deg DESC
+            """
+        ).fetchall()
+        return {
             "id": "Q09",
             "scenario_type": "Daftar / agregasi banyak entitas",
             "question": "Obat manakah yang menjadi bottleneck peringkat #1 (konflik terbanyak & global degree tertinggi) dalam regimen Warfarin, Aspirin, Amiodarone, Simvastatin, dan Omeprazole?",
@@ -365,8 +348,19 @@ def build_stratified_10_questions(db_path: Path = DEFAULT_DB_PATH, seed: int = 4
             "entities": ["warfarin", "acetylsalicylic acid", "amiodarone", "simvastatin", "omeprazole"],
             "context_1hop": "Regimen drugs: Warfarin, Acetylsalicylic acid, Amiodarone, Simvastatin, Omeprazole.",
             "context_full": "CQ3 Bottleneck Ranking: " + "; ".join(f"#{i+1} {r['drug']} (conflicts={r['conflicts']}, global_degree={r['deg']})" for i, r in enumerate(q9_rows)),
-        },
-        {
+        }
+
+    if norm_qid == "Q10":
+        mgr = PatientGraphManager(kb_path=db_path, patients_dir=patients_dir)
+        p_ctx = mgr.get_federated_context("pt_indonesia_01")
+        opt = RegimenOptimizer(kb_path=db_path, patients_dir=patients_dir)
+        opt_agnostic = opt.optimize_regimen(patient_id="pt_indonesia_01", prefer_k24_available=False, record_audit=False)
+        opt_indonesia = opt.optimize_regimen(patient_id="pt_indonesia_01", prefer_k24_available=True, record_audit=record_audit)
+        ag_swap = next((p["swaps"][0] for p in opt_agnostic["pareto_plans"] if p["budget_label"] == "max_1_swap" and p["swaps"]), None)
+        id_plan = next((p for p in opt_indonesia["pareto_plans"] if p["budget_label"] == "max_1_swap" and p["swaps"]), opt_indonesia["pareto_plans"][0])
+        id_swap = id_plan["swaps"][0]
+        id_top_prod = id_swap["k24_samples"][0] if id_swap.get("k24_samples") else {"product_name": id_swap["to_drug"], "price_idr": id_swap["k24_lowest_price_idr"]}
+        return {
             "id": "Q10",
             "scenario_type": "Pertanyaan dengan kendala",
             "question": (
@@ -399,8 +393,43 @@ def build_stratified_10_questions(db_path: Path = DEFAULT_DB_PATH, seed: int = 4
                 f"k24_product='{id_top_prod['product_name']}', lowest_price_idr={id_swap['k24_lowest_price_idr']}, "
                 f"availability={id_top_prod.get('availability', 'InStock')}, reason='{id_swap['reason']}')"
             ),
-        },
-    ]
+        }
+
+    raise KeyError(f"Unknown validation question ID: {qid}")
+
+
+def retrieve_live_question_context(
+    question_id: str,
+    db_path: Path = DEFAULT_DB_PATH,
+    patients_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Execute live read-only RelateDB Cypher (+ RegimenOptimizer for Q10) without modifying disk files."""
+    if patients_dir is None:
+        live_pt_dir = ROOT_DIR / "data" / "patients"
+        patients_dir = live_pt_dir if (live_pt_dir / "pt_indonesia_01.rl").is_file() else BENCH_PATIENTS_DIR
+    with relate.connect(str(db_path), read_only=True) as conn:
+        return _retrieve_question_record(question_id, conn, db_path, patients_dir, record_audit=False)
+
+
+def build_stratified_10_questions(db_path: Path = DEFAULT_DB_PATH, seed: int = 42) -> list[dict[str, Any]]:
+    """Construct the 10 stratified clinician questions with deterministic ground truth from polypharmacy.rl."""
+    if BENCH_PATIENTS_DIR.exists():
+        shutil.rmtree(BENCH_PATIENTS_DIR, ignore_errors=True)
+    BENCH_PATIENTS_DIR.mkdir(parents=True, exist_ok=True)
+    mgr = PatientGraphManager(kb_path=db_path, patients_dir=BENCH_PATIENTS_DIR)
+    mgr.create_or_load_patient("pt_indonesia_01", display_name="Pasien Indonesia (Budi)", egfr=52.0)
+    mgr.upsert_clinical_state(
+        patient_id="pt_indonesia_01",
+        add_drugs=["Warfarin", "Simvastatin", "Omeprazole", "Amlodipine"],
+        conditions=["Atrial Fibrillation", "Hypertension", "Peptic Ulcer Disease"],
+        prior_adverse_effects=["Myopathy"],
+    )
+
+    with relate.connect(str(db_path), read_only=True) as conn:
+        questions = [
+            _retrieve_question_record(f"Q{i:02d}", conn, db_path, BENCH_PATIENTS_DIR, record_audit=(i == 10))
+            for i in range(1, 11)
+        ]
 
     QUESTIONS_PATH.parent.mkdir(parents=True, exist_ok=True)
     QUESTIONS_PATH.write_text(json.dumps({"seed": seed, "questions": questions}, indent=2, ensure_ascii=False), encoding="utf-8")
