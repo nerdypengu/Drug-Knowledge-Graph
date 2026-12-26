@@ -25,13 +25,16 @@ MAX_DB_BYTES = 50 * 1024 * 1024
 ID_TO_EN_DRUG: dict[str, str] = {
     "asam asetilsalisilat": "acetylsalicylic acid",
     "acetyl salicylic acid": "acetylsalicylic acid",
+    "acetosal": "acetylsalicylic acid",
     "asetosal": "acetylsalicylic acid",
     "aspirin": "acetylsalicylic acid",
     "asam mefenamat": "mefenamic acid",
     "asam traneksamat": "tranexamic acid",
     "asam folat": "folic acid",
+    "paracetamol": "acetaminophen",
     "parasetamol": "acetaminophen",
     "asetaminofen": "acetaminophen",
+    "isoniazide": "isoniazid",
     "rifampisin": "rifampicin",
     "seftriakson": "ceftriaxone",
     "sefadroksil": "cefadroxil",
@@ -63,6 +66,8 @@ ID_TO_EN_DRUG: dict[str, str] = {
     "karbamazepin": "carbamazepine",
     "asam valproat": "valproic acid",
     "natrium valproat": "valproic acid",
+    "sodium valproate": "valproic acid",
+    "valproate": "valproic acid",
     "teofilin": "theophylline",
     "siklosporin": "cyclosporine",
     "metotreksat": "methotrexate",
@@ -87,6 +92,7 @@ ID_TO_EN_DRUG: dict[str, str] = {
     "pantoprazol": "pantoprazole",
     "lansoprazol": "lansoprazole",
     "esomeprazol": "esomeprazole",
+    "esomeprasol": "esomeprazole",
     "ranitidin": "ranitidine",
     "famotidin": "famotidine",
     "fluoksetin": "fluoxetine",
@@ -126,7 +132,10 @@ _SALT_NOISE_RE = re.compile(
     r"setara|dengan|equivalent|to|tiap|mengandung|tablet|kapsul|kaplet|sirup|syrup)\b",
     re.IGNORECASE,
 )
-_DOSE_RE = re.compile(r"\b\d+(?:[\.,]\d+)?\s*(?:mg|mcg|g|gr|gram|ml|l|iu|ui|%|meq)\b", re.IGNORECASE)
+_DOSE_RE = re.compile(
+    r"(?:(?<=[a-z])|\b)\d+(?:[\.,]\d+)?\s*(?:(?:mg|mcg|g|gr|gram|ml|l|iu|ui|meq)\b|%)",
+    re.IGNORECASE,
+)
 _SPLIT_RE = re.compile(r"[,+;/]|\bdan\b", re.IGNORECASE)
 
 
@@ -146,8 +155,9 @@ def match_ingredients(
     drug_norms: set[str],
     alias_map: dict[str, str],
     sorted_drug_patterns: list[tuple[str, re.Pattern[str]]],
+    kfa_name: str = "",
 ) -> list[str]:
-    """Resolve Indonesian K24 composition text to canonical Drug.norm_name values."""
+    """Resolve Indonesian K24 composition/KFA/product text to canonical Drug.norm_name values."""
     matched: list[str] = []
     seen: set[str] = set()
 
@@ -160,33 +170,24 @@ def match_ingredients(
             seen.add(cand)
             matched.append(cand)
 
-    source_text = composition.strip() or product_name.strip()
-    if not source_text:
-        return []
+    def _scan_text(raw_text: str) -> None:
+        for piece in _SPLIT_RE.split(raw_text):
+            cleaned = _norm_piece(piece)
+            if not cleaned:
+                continue
+            _try_add(cleaned)
+            for id_key, en_val in ID_TO_EN_DRUG.items():
+                if re.search(rf"\b{re.escape(id_key)}\b", cleaned):
+                    _try_add(en_val)
+            for dnorm, pat in sorted_drug_patterns:
+                if pat.search(cleaned):
+                    _try_add(dnorm)
 
-    for piece in _SPLIT_RE.split(source_text):
-        cleaned = _norm_piece(piece)
-        if not cleaned:
-            continue
-        _try_add(cleaned)
-        # Check Indonesian prefix / phrase mappings
-        for id_key, en_val in ID_TO_EN_DRUG.items():
-            if re.search(rf"\b{re.escape(id_key)}\b", cleaned):
-                _try_add(en_val)
-        # Check exact DrugBank norm_name boundaries inside cleaned phrase
-        for dnorm, pat in sorted_drug_patterns:
-            if pat.search(cleaned):
-                _try_add(dnorm)
-
-    # Fallback: check product_name if composition yielded nothing
-    if not matched and composition.strip() and product_name.strip():
-        cleaned_pn = _norm_piece(product_name)
-        for id_key, en_val in ID_TO_EN_DRUG.items():
-            if re.search(rf"\b{re.escape(id_key)}\b", cleaned_pn):
-                _try_add(en_val)
-        for dnorm, pat in sorted_drug_patterns:
-            if pat.search(cleaned_pn):
-                _try_add(dnorm)
+    for source_text in (composition, kfa_name, product_name):
+        if source_text.strip():
+            _scan_text(source_text)
+            if matched:
+                break
 
     return matched
 
@@ -218,9 +219,16 @@ def ingest_k24_products(
             ).fetchall()
         }
 
-    # Precompile word-boundary patterns longest-first for unambiguous matching
-    sorted_drugs = sorted(drug_norms, key=len, reverse=True)
-    sorted_patterns = [(dn, re.compile(rf"\b{re.escape(dn)}\b")) for dn in sorted_drugs]
+    # Precompile word-boundary patterns longest-first across canonical drugs & multi-char aliases
+    pattern_targets: dict[str, str] = {dn: dn for dn in drug_norms}
+    for alias, target in alias_map.items():
+        if len(alias) >= 4 and alias not in pattern_targets and target in drug_norms:
+            pattern_targets[alias] = target
+    sorted_terms = sorted(pattern_targets, key=len, reverse=True)
+    sorted_patterns = [
+        (pattern_targets[term], re.compile(rf"\b{re.escape(term)}\b"))
+        for term in sorted_terms
+    ]
 
     matched_records: list[dict[str, Any]] = []
     unmatched_samples: list[dict[str, str]] = []
@@ -232,7 +240,8 @@ def ingest_k24_products(
         if not sku or not pname:
             continue
         comp = str(rec.get("composition") or "").strip()
-        ings = match_ingredients(comp, pname, drug_norms, alias_map, sorted_patterns)
+        kfa_name = str(rec.get("kfa_name") or "").strip()
+        ings = match_ingredients(comp, pname, drug_norms, alias_map, sorted_patterns, kfa_name=kfa_name)
         if not ings:
             if len(unmatched_samples) < 15:
                 unmatched_samples.append({"product_name": pname, "composition": comp})
