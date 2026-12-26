@@ -97,3 +97,9 @@ class ChatRequest(BaseModel):
     model: str | None = None
     orchestrate: bool = True
 
+
+class PresentationLiveRequest(BaseModel):
+    question_id: str = Field(..., min_length=2, max_length=16)
+    model: str | None = None
+    api_key: str | None = None
+

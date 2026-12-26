@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import os
 import re
 import sys
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -45,8 +47,17 @@ from backend.schemas import (  # noqa: E402
     OptimizeRequest,
     PatientCreateRequest,
     PatientStateRequest,
+    PresentationLiveRequest,
     RepurposeRequest,
     SubstituteRequest,
+)
+from eval_graphrag_report import (  # noqa: E402
+    SHARED_SYSTEM_PROMPT,
+    _call_gateway as _eval_call_gateway,
+    _call_gemini as _eval_call_gemini,
+    compute_em_f1_hit1,
+    extract_primary_answer,
+    retrieve_live_question_context,
 )
 from clinical_orchestrator import (  # noqa: E402
     check_gateway_health,
@@ -582,4 +593,172 @@ def chat_endpoint(body: ChatRequest, request: Request) -> dict[str, Any]:
         except Exception:
             chat_res["patient_graph"] = None
     return chat_res
+
+
+def _read_csv_rows(path: Path) -> list[dict[str, str]]:
+    if not path.is_file():
+        return []
+    with path.open("r", encoding="utf-8", newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def _naturalize_demo_question(text: str) -> str:
+    """Strip explicit internal DB/graph mentions so live demo prompts read naturally."""
+    s = re.sub(r"^Dalam basis pengetahuan RelateDB,\s*", "", text, flags=re.IGNORECASE)
+    s = re.sub(r"\s+(?:menurut|dalam)\s+(?:graf\s+)?RelateDB(?=[?.!]|$)", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"\s+di graf\s+pt_indonesia_01\b", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"\s{2,}", " ", s).strip()
+    return s[0].upper() + s[1:] if s else s
+
+
+@app.get("/api/presentation/summary")
+def presentation_summary(request: Request) -> dict[str, Any]:
+    """Return benchmark questions, evaluation tables, judge verdicts, and live store counts."""
+    db_path = _db_path(request)
+    us_db_path = ROOT_DIR / "data" / "formularies" / "us_fda.rl"
+    bench_path = ROOT_DIR / "data" / "benchmark" / "graphrag_10q.json"
+    results_dir = ROOT_DIR / "results"
+
+    questions: list[dict[str, Any]] = []
+    if bench_path.is_file():
+        questions = [
+            {**q, "question": _naturalize_demo_question(str(q.get("question") or ""))}
+            for q in (json.loads(bench_path.read_text(encoding="utf-8")).get("questions") or [])
+        ]
+
+    with relate.connect(str(db_path), read_only=True) as conn:
+        l1_nodes = int(conn.execute("MATCH (n) RETURN count(n) AS c").fetchone()["c"])
+        l1_edges = int(conn.execute("MATCH ()-[r]->() RETURN count(r) AS c").fetchone()["c"])
+        l1_drugs = int(conn.execute("MATCH (d:Drug) RETURN count(d) AS c").fetchone()["c"])
+        l1_events = int(conn.execute("MATCH (ie:InteractionEvent) RETURN count(ie) AS c").fetchone()["c"])
+        l1_targets = int(conn.execute("MATCH (t:Target) RETURN count(t) AS c").fetchone()["c"])
+        l1_enzymes = int(conn.execute("MATCH (e:Enzyme) RETURN count(e) AS c").fetchone()["c"])
+        l1_k24_skus = int(conn.execute("MATCH (lp:LocalProduct) RETURN count(lp) AS c").fetchone()["c"])
+        l1_k24_links = int(
+            conn.execute("MATCH (:LocalProduct)-[r:CONTAINS_ACTIVE_INGREDIENT]->(:Drug) RETURN count(r) AS c").fetchone()["c"]
+        )
+        l1_k24_drugs = int(
+            conn.execute("MATCH (:LocalProduct)-[:CONTAINS_ACTIVE_INGREDIENT]->(d:Drug) RETURN count(DISTINCT d) AS c").fetchone()["c"]
+        )
+
+    us_drugs, us_products = 0, 0
+    if us_db_path.is_file():
+        with relate.connect(str(us_db_path), read_only=True) as uconn:
+            us_drugs = int(uconn.execute("MATCH (fd:FormularyDrug) RETURN count(fd) AS c").fetchone()["c"])
+            us_products = int(uconn.execute("MATCH (cp:CountryProduct) RETURN count(cp) AS c").fetchone()["c"])
+
+    patients_dir = PatientGraphManager().patients_dir
+    patient_files = sorted(patients_dir.glob("*.rl")) if patients_dir.is_dir() else []
+
+    repo_tree = [
+        {"path": "backend/", "role": "FastAPI REST API, MCP stdio bridge & Pydantic schemas"},
+        {"path": "frontend/", "role": "React + Vite clinical portal, InteractiveGraphCanvas & Presentation Studio"},
+        {"path": "scripts/", "role": "ETL, deterministic KG builder, RegimenOptimizer, PatientGraphManager & S2 eval"},
+        {"path": "data/", "role": "Compiled RelateDB stores (polypharmacy.rl, patients/*.rl, us_fda.rl) & ML scorer"},
+        {"path": "results/", "role": "Exported S2 benchmark CSVs, Token Table 2, Judge verdicts & K24 linking audit"},
+    ]
+
+    return {
+        "layer_stats": {
+            "l1_size_mb": round(db_path.stat().st_size / (1024 * 1024), 2) if db_path.exists() else 0.0,
+            "l1_nodes": l1_nodes,
+            "l1_edges": l1_edges,
+            "l1_drugs": l1_drugs,
+            "l1_events": l1_events,
+            "l1_targets": l1_targets,
+            "l1_enzymes": l1_enzymes,
+            "l1_k24_skus": l1_k24_skus,
+            "l1_k24_links": l1_k24_links,
+            "l1_k24_drugs": l1_k24_drugs,
+            "l2_patient_count": len(patient_files),
+            "l3_us_size_mb": round(us_db_path.stat().st_size / (1024 * 1024), 2) if us_db_path.is_file() else 0.0,
+            "l3_us_drugs": us_drugs,
+            "l3_us_products": us_products,
+        },
+        "repo_tree": repo_tree,
+        "questions": questions,
+        "table1": _read_csv_rows(results_dir / "table1_metrics.csv"),
+        "table2": _read_csv_rows(results_dir / "table2_tokens.csv"),
+        "per_question": _read_csv_rows(results_dir / "per_question.csv"),
+        "portability": _read_csv_rows(results_dir / "portability_eval.csv"),
+        "kg_ddi": _read_csv_rows(results_dir / "kg_ddi_eval.csv"),
+        "kg_repurposing": _read_csv_rows(results_dir / "kg_repurposing_eval.csv"),
+    }
+
+
+@app.post("/api/presentation/live-compare")
+def presentation_live_compare(body: PresentationLiveRequest, request: Request) -> dict[str, Any]:
+    """Run live RelateDB retrieval + live LLM inference in both Tanpa_RAG and GraphRAG modes."""
+    t_ret0 = time.perf_counter()
+    try:
+        q = retrieve_live_question_context(body.question_id, db_path=_db_path(request))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=f"Validation question '{body.question_id}' not found.") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Live RelateDB retrieval failed: {exc}") from exc
+    retrieval_ms = round((time.perf_counter() - t_ret0) * 1000, 1)
+    q = {**q, "question": _naturalize_demo_question(str(q.get("question") or ""))}
+
+    req_model = (body.model or "").strip()
+    gw_cfg = load_gateway_config()
+    api_key = (body.api_key or os.environ.get("GEMINI_API_KEY") or "").strip()
+
+    use_gateway = req_model.startswith("gateway:") or (not req_model and gw_cfg is not None)
+    if use_gateway:
+        if gw_cfg is None:
+            raise HTTPException(status_code=400, detail="GATEWAY_BASE_URL is not configured in .env.")
+        gw_model = req_model.split(":", 1)[1].strip() if req_model.startswith("gateway:") else gw_cfg.model
+
+        def _run_llm(prompt_txt: str) -> tuple[str, int, int, str]:
+            return _eval_call_gateway(prompt_txt, SHARED_SYSTEM_PROMPT, model_override=gw_model)
+    else:
+        if not api_key:
+            raise HTTPException(status_code=400, detail="Neither Local Gateway nor GEMINI_API_KEY is configured.")
+        gem_model = req_model or (os.environ.get("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
+
+        def _run_llm(prompt_txt: str) -> tuple[str, int, int, str]:
+            return _eval_call_gemini(prompt_txt, SHARED_SYSTEM_PROMPT, api_key, gem_model)
+
+    def _run_mode(prompt_txt: str) -> dict[str, Any]:
+        t0 = time.perf_counter()
+        ans, in_tok, out_tok, used_mdl = _run_llm(prompt_txt)
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 1)
+        em, f1, hit1 = compute_em_f1_hit1(ans, q["gold_answers"])
+        return {
+            "model_used": used_mdl,
+            "answer": ans,
+            "primary_answer": extract_primary_answer(ans),
+            "em": em,
+            "f1": f1,
+            "hit_at_1": hit1,
+            "input_tokens": in_tok,
+            "output_tokens": out_tok,
+            "total_tokens": in_tok + out_tok,
+            "elapsed_ms": elapsed_ms,
+        }
+
+    tanpa_prompt = q["question"]
+    graph_prompt = f"Konteks Graf (Subgraf Multi-Hop RelateDB):\n{q['context_full']}\n\nPertanyaan: {q['question']}"
+    try:
+        tanpa_res = _run_mode(tanpa_prompt)
+        graph_res = _run_mode(graph_prompt)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Live LLM call failed: {exc}") from exc
+
+    t_tot = max(1, tanpa_res["total_tokens"])
+    g_tot = graph_res["total_tokens"]
+    diff_pct = round(((g_tot - tanpa_res["total_tokens"]) / t_tot) * 100, 2)
+
+    return {
+        "question": q,
+        "retrieval_ms": retrieval_ms,
+        "tanpa_rag": tanpa_res,
+        "graphrag": graph_res,
+        "delta": {
+            "input_tokens": graph_res["input_tokens"] - tanpa_res["input_tokens"],
+            "output_tokens": graph_res["output_tokens"] - tanpa_res["output_tokens"],
+            "total_tokens": g_tot - tanpa_res["total_tokens"],
+            "total_pct": diff_pct,
+        },
+    }
 
