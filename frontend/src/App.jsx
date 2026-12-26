@@ -6,6 +6,7 @@ import MedicineModal from "./components/MedicineModal";
 import NewPatientModal from "./components/NewPatientModal";
 import PatientsRosterView from "./components/PatientsRosterView";
 import PatientWorkspaceView from "./components/PatientWorkspaceView";
+import PresentationView from "./components/PresentationView";
 import PrescribeView from "./components/PrescribeView";
 import Sidebar from "./components/Sidebar";
 import ToolsAndInspectorView from "./components/ToolsAndInspectorView";
@@ -140,6 +141,7 @@ export default function App() {
     workspace: "Patient Risk Graph & AI Assistant",
     prescribe: "Prescribe Medication & Update Diagnoses",
     tools: "Drug Discovery Tools & MCP Inspector",
+    presentation: "Live RAG Benchmark, Token Comparison & Judge Verdicts",
   };
 
   return (
@@ -237,6 +239,10 @@ export default function App() {
               onAppendTrace={appendTrace}
               onInspectDrug={setInspectDrugName}
             />
+          )}
+
+          {activeTab === "presentation" && (
+            <PresentationView meta={meta} />
           )}
         </main>
       </div>

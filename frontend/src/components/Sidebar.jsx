@@ -1,5 +1,5 @@
 import React from "react";
-import { Activity, ClipboardPlus, FlaskConical, Globe, LayoutDashboard, LogOut, Users } from "lucide-react";
+import { Activity, ClipboardPlus, FlaskConical, Globe, LayoutDashboard, LogOut, Presentation, Users } from "lucide-react";
 
 const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -7,6 +7,7 @@ const NAV_ITEMS = [
   { id: "workspace", label: "Patient Graph & AI", icon: Activity },
   { id: "prescribe", label: "Prescribe & Diagnoses", icon: ClipboardPlus },
   { id: "tools", label: "Drug Tools & MCP", icon: FlaskConical },
+  { id: "presentation", label: "Demo & Benchmark", icon: Presentation },
 ];
 
 export default function Sidebar({ activeTab, onSelectTab, doctor, country, onCountryChange, onLogout, meta }) {

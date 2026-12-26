@@ -39,5 +39,8 @@ export const api = {
   mechanistic: (payload) => apiRequest("/api/mechanistic", { method: "POST", body: JSON.stringify(payload) }),
   cypher: (cypher) => apiRequest("/api/cypher", { method: "POST", body: JSON.stringify({ cypher }) }),
   chat: (payload) => apiRequest("/api/chat", { method: "POST", body: JSON.stringify(payload) }),
+  presentationSummary: () => apiRequest("/api/presentation/summary"),
+  presentationLiveCompare: (payload) =>
+    apiRequest("/api/presentation/live-compare", { method: "POST", body: JSON.stringify(payload) }),
 };
 
